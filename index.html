@@ -3,94 +3,119 @@
 <head>
 <meta charset="utf-8">
 <title>Handplant</title>
-<meta name="claude:search" content="Handplant is a VR skateboarding game played in the browser. You sit low on a skateboard and move by pushing the ground with your hands, the way Gorilla Tag moves, then pop, flip, grab, grind and handplant around a drained swimming pool. Works in a VR headset, or on a computer or phone with keyboard or touch. Sunny 1960s pool look in teal, coral and mustard.">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<meta name="theme-color" content="#0f4a52">
+<meta name="description" content="A VR skateboarding game you play in the browser. Stand on the board with your hands, push off the ground, and land 80 tricks at a sunset skatepark.">
+<meta name="claude:search" content="Handplant is a VR skateboarding game played in the browser. You have a head, a body and two long arms, and you stand on the skateboard with your hands. Reach one hand down to push the ground, stamp to jump, flick to flip, and land 80 tricks around a clean concrete park by the sea at sunset. Works in a VR headset, or on a computer or phone with keyboard or touch.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1b2036">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect y='12' x='2' width='28' height='7' rx='3.5' fill='%23f0553a'/><circle cx='9' cy='23' r='4' fill='%23f5b02e'/><circle cx='23' cy='23' r='4' fill='%23f5b02e'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Shrikhand&display=swap">
 <style>
-:root{color-scheme:dark;--teal:#0f4a52;--cream:#fff4e2;--coral:#f2603f;--mustard:#f3b02f;--ink:#0b3339}
+:root{color-scheme:dark;--night:#1b2036;--cream:#fff1dc;--coral:#f0553a;--mustard:#f5b02e}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;background:var(--teal);color:var(--cream);font:17px/1.45 Outfit,"Avenir Next",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+body{margin:0;background:var(--night);color:var(--cream);font:17px/1.45 Outfit,"Avenir Next",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;opacity:0;transition:opacity .6s}
+.ready canvas{opacity:1}
 button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
 button:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
 main,#play-ui{position:fixed;inset:0;display:none}
 [data-mode=menu] main{display:flex}
 [data-mode=play] #play-ui{display:block;pointer-events:none}
-#play-ui button{pointer-events:auto}
+#play-ui button,#stick{pointer-events:auto}
 
-main{flex-direction:column;justify-content:flex-end;padding:20px clamp(18px,4vw,56px) clamp(18px,3.4vw,40px);background:linear-gradient(to top,rgb(11 51 57/.94) 0,rgb(11 51 57/.86) 34%,rgb(11 51 57/0) 72%)}
-h1{font:400 clamp(56px,10vw,128px)/.9 Shrikhand,"Cooper Black",serif;margin:0 0 .12em -.03em;color:var(--cream);text-shadow:0 .035em 0 var(--coral)}
+main{flex-direction:column;justify-content:flex-end;padding:20px clamp(18px,4vw,56px) max(clamp(18px,3.2vw,38px),env(safe-area-inset-bottom));background:linear-gradient(to top,rgb(27 32 54/.95) 0,rgb(27 32 54/.84) 32%,rgb(27 32 54/0) 70%)}
+h1{font:400 clamp(56px,10vw,128px)/.9 Shrikhand,"Cooper Black",serif;margin:0 0 .12em -.03em;text-shadow:0 .035em 0 var(--coral)}
 main p{margin:0;max-width:38em}
-.go{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0 10px}
-.go button{min-height:54px;padding:0 28px;border-radius:27px;font-weight:700;font-size:19px;background:var(--coral);color:#2a0d05}
-.go button:hover{background:#ff7a58}
-#vr{display:none}
-.canvr #vr{display:block}
-.canvr #play{background:var(--cream);color:var(--ink)}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0 10px}
+.cta button{min-height:54px;padding:0 28px;border-radius:27px;font-weight:700;font-size:19px;background:var(--coral);color:#2b0b04}
+.cta button:hover{background:#ff7355}
+#vr{display:none}.canvr #vr{display:block}
+.canvr #play{background:var(--cream);color:var(--night)}
+.cta #bookb{background:rgb(255 241 220/.16);color:var(--cream)}.cta #bookb:hover{background:rgb(255 241 220/.26)}
+body:not(.ready) .cta{visibility:hidden}
 #note{font-size:15px;min-height:1.45em}
-dl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 22px;margin:18px 0 0;padding-top:14px;border-top:2px solid rgb(255 244 226/.28)}
-dl div{display:block}
+dl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 22px;margin:16px 0 0;padding-top:14px;border-top:2px solid rgb(255 241 220/.22)}
 dt{font-weight:700;color:var(--mustard)}
 dd{margin:0;font-size:15px;line-height:1.35}
 dd span{display:none}
 .canvr dd .v,body:not(.canvr)[data-input=keys] dd .k,body:not(.canvr)[data-input=touch] dd .t{display:inline}
 
-#top{position:absolute;inset:14px 16px auto;display:flex;align-items:flex-start;gap:10px}
-#score{font:400 44px/1 Shrikhand,serif;font-variant-numeric:tabular-nums;text-shadow:0 2px 0 var(--teal),0 0 14px rgb(11 51 57/.7)}
-#duckn,#combo{white-space:nowrap;font-weight:700;text-shadow:0 1px 6px rgb(11 51 57/.95)}
+#top{position:absolute;inset:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) auto max(16px,env(safe-area-inset-left));display:flex;align-items:flex-start;gap:10px}
+#score{font:400 44px/1 Shrikhand,serif;font-variant-numeric:tabular-nums;text-shadow:0 2px 0 var(--night),0 0 14px rgb(27 32 54/.7)}
+#duckn,#found,#combo{white-space:nowrap;font-weight:700;text-shadow:0 1px 6px rgb(27 32 54/.95)}
 #combo{color:var(--mustard);min-height:1.4em;font-size:20px}
 #top .r{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-.pill{min-height:44px;padding:0 16px;border-radius:22px;background:rgb(11 51 57/.78);font-weight:600;font-size:15px}
-#shout{position:absolute;inset:17% 16px auto;text-align:center;opacity:0;text-shadow:0 3px 0 var(--teal),0 0 24px rgb(11 51 57/.65)}
-#big{font:400 clamp(36px,7vw,76px)/1 Shrikhand,serif}
+.pill{min-height:44px;padding:0 16px;border-radius:22px;background:rgb(27 32 54/.74);font-weight:600;font-size:15px}
+#shout{position:absolute;inset:15% 16px auto;text-align:center;opacity:0;text-shadow:0 3px 0 var(--night),0 0 24px rgb(27 32 54/.65)}
+#big{font:400 clamp(34px,6.4vw,72px)/1 Shrikhand,serif}
 #small{font-weight:700;font-size:clamp(18px,2.4vw,26px);color:var(--mustard)}
 #shout.go{animation:shout 1.5s both}
-@keyframes shout{0%{opacity:0;transform:scale(.7)}10%{opacity:1;transform:scale(1.06)}18%{transform:none}75%{opacity:1}to{opacity:0}}
-#tip{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:11px 20px;border-radius:24px;background:rgb(11 51 57/.86);font-weight:600;text-align:center}
+@keyframes shout{0%{opacity:0;transform:scale(.8)}12%{opacity:1;transform:scale(1.03)}20%{transform:none}75%{opacity:1}to{opacity:0}}
+#tip{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:11px 20px;border-radius:24px;background:rgb(27 32 54/.86);font-weight:600;text-align:center}
 #tip:empty{display:none}
 #pads{display:none}
 [data-input=touch] #pads{display:block}
-[data-input=touch] #tip{bottom:auto;top:136px}
-.hand{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));width:104px;height:104px;border-radius:50%;background:rgb(255 244 226/.9);color:var(--ink);font-weight:700;font-size:16px;box-shadow:inset 0 -7px 0 rgb(242 96 63)}
-.hand.on{transform:translateY(5px);background:var(--mustard)}
-.hand[data-hand="0"]{left:16px}.hand[data-hand="1"]{right:16px}
-#mid{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(132px,36vw)}
-#mid button{min-height:46px;border-radius:14px;background:rgb(11 51 57/.86);font-weight:700}
-#mid button:first-child{grid-column:1/3;background:var(--coral);color:#2a0d05}
-@media(max-width:820px){dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}}
-@media(max-width:820px) and (max-height:700px),(max-height:480px){dl{display:none}h1{font-size:56px}}
+[data-input=touch] #tip{bottom:auto;top:128px}
+[data-input=touch] #shout{top:26%}
+#stick{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));width:154px;height:154px;border-radius:50%;background:rgb(27 32 54/.5);box-shadow:inset 0 0 0 3px rgb(255 241 220/.35);touch-action:none}
+#nub{position:absolute;inset:33px;border-radius:50%;background:var(--cream);pointer-events:none}
+#right{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:min(236px,52vw)}
+#right button{min-height:46px;padding:0;border-radius:14px;background:rgb(27 32 54/.8);font-weight:700;font-size:14px;order:1}
+#right button.on{background:var(--mustard);color:var(--night)}
+#right #jump{order:2;grid-column:1/5;height:112px;border-radius:30px;background:var(--coral);color:#2b0b04;font-size:21px;line-height:1.15}
+#jump small{display:block;font-weight:600;font-size:14px}
+
+#book{position:fixed;inset:0;display:grid;place-items:center;padding:14px;background:rgb(16 19 34/.72);z-index:2}
+#book>div{width:min(1060px,100%);max-height:100%;display:flex;flex-direction:column;background:var(--night);border-radius:22px;padding:20px clamp(16px,3vw,30px) 0}
+#book header{display:flex;align-items:center;gap:16px;padding-bottom:12px}
+#book h2{font:400 34px/1 Shrikhand,serif;margin:0}
+#bookn{color:var(--mustard);font-weight:700}
+#bookx{margin-left:auto;min-height:44px;padding:0 20px;border-radius:22px;background:var(--cream);color:var(--night);font-weight:700}
+#list{overflow:auto;touch-action:pan-y;padding-bottom:22px;columns:4 200px;column-gap:26px}
+#list section{break-inside:avoid;padding-bottom:16px}
+#list h3{font-size:17px;margin:0 0 4px;color:var(--mustard)}
+#list ul{list-style:none;margin:0;padding:0}
+#list li{opacity:.62;line-height:1.55;font-size:16px}
+#list li.got{opacity:1;font-weight:700}
+#list li.got::before{content:"✓ ";color:var(--coral)}
+@media(max-width:820px){dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}#top .r{max-width:190px}}
+@media(max-width:820px) and (max-height:760px),(max-height:480px){dl{display:none}h1{font-size:56px}#shout{top:8%}}
 @media(prefers-reduced-motion:reduce){#shout.go{animation-timing-function:steps(1)}}
 </style>
 </head>
 <body data-mode="menu">
-<canvas id="view" aria-label="Skatepark in a drained swimming pool"></canvas>
+<canvas id="view" aria-label="A concrete skatepark by the sea at sunset"></canvas>
 
 <main>
   <h1>Handplant</h1>
-  <p>You’re on a skateboard and your hands are the engine. Shove the ground to roll, slam it to fly, and hang off the edge of a drained pool.</p>
-  <div class="go"><button id="vr">Play in VR</button><button id="play">Play on this screen</button></div>
-  <p id="note" role="status"></p>
+  <p>No legs, no problem. Stand on the board with your hands, shove off the ground, and land 80 tricks before the sun goes down.</p>
+  <div class="cta"><button id="vr">Play in VR</button><button id="play">Play on this screen</button><button id="bookb">Trick list</button></div>
+  <p id="note" role="status">Loading the park</p>
   <dl>
-    <div><dt>Push</dt><dd><span class="v">Touch the ground and sweep your hand back</span><span class="k">Tap A and D, one for each hand</span><span class="t">Tap the left and right hands</span></dd></div>
-    <div><dt>Turn</dt><dd><span class="v">Drag one hand, or lean</span><span class="k">Hold A or D to drag that hand</span><span class="t">Hold one hand to drag it</span></dd></div>
-    <div><dt>Pop</dt><dd><span class="v">Slam both hands straight down</span><span class="k">Hold Space, then let go</span><span class="t">Hold Pop, then let go</span></dd></div>
-    <div><dt>Flip</dt><dd><span class="v">In the air, hold a trigger and flick that hand</span><span class="k">Arrow keys in the air</span><span class="t">Flip or Shove in the air</span></dd></div>
-    <div><dt>Grab</dt><dd><span class="v">Squeeze the grip on the board, or on the pool’s edge to handplant</span><span class="k">Hold E in the air. C changes view</span><span class="t">Hold Grab in the air</span></dd></div>
+    <div><dt>Push</dt><dd><span class="v">Reach one hand down beside the board and sweep it back</span><span class="k">Hold W. A and D steer, S slides to a stop</span><span class="t">Left stick up. Tilt it to steer</span></dd></div>
+    <div><dt>Jump</dt><dd><span class="v">Stamp both hands on the board, or yank it up</span><span class="k">Hold Space, then let go</span><span class="t">Hold Jump, then let go</span></dd></div>
+    <div><dt>Flip</dt><dd><span class="v">In the air, hold a trigger and flick that hand any of 8 ways</span><span class="k">Arrow keys in the air, two for diagonals. Tap again to double it</span><span class="t">Swipe Jump in the air. Swipe again to double it</span></dd></div>
+    <div><dt>Grab</dt><dd><span class="v">Squeeze the grip on the edge of the board</span><span class="k">Hold E. Q lets go of the board, G backflips</span><span class="t">Hold Grab, Let go, or tap Backflip</span></dd></div>
+    <div><dt>Plant and grind</dt><dd><span class="v">Grab a ledge in mid air, or land on any rail</span><span class="k">F handplants. Land on a rail, arrows change the grind</span><span class="t">Hold Plant near an edge, or land on a rail</span></dd></div>
   </dl>
 </main>
 
 <div id="play-ui">
-  <div id="top"><div><div id="score">0</div><div id="duckn"></div><div id="combo"></div></div>
-    <div class="r"><button class="pill" id="mute">Sound on</button><button class="pill" data-act="view" id="viewb">View</button><button class="pill" data-act="reset" id="resetb">Restart</button><button class="pill" id="quit">Menu</button></div></div>
+  <div id="top"><div><div id="score">0</div><div id="found"></div><div id="duckn"></div><div id="combo"></div></div>
+    <div class="r"><button class="pill" id="mute">Sound on</button><button class="pill" data-act="view">View</button><button class="pill" data-act="reset">Restart</button><button class="pill" id="quit">Menu</button></div></div>
   <div id="shout" aria-live="polite"><div id="big"></div><div id="small"></div></div>
   <div id="tip"></div>
   <div id="pads">
-    <button class="hand" data-hand="0">Left hand</button><button class="hand" data-hand="1">Right hand</button>
-    <div id="mid"><button data-act="pop">Pop</button><button data-act="flip">Flip</button><button data-act="shove">Shove</button><button data-act="grab" style="grid-column:1/3">Grab</button></div>
+    <div id="stick" role="application" aria-label="Steer and push"><div id="nub"></div></div>
+    <div id="right"><button id="jump">Jump<small>swipe in the air</small></button><button data-act="grab">Grab</button><button data-act="loose">Let go</button><button data-act="hang">Plant</button><button data-act="body">Flip</button></div>
   </div>
 </div>
-<script type="module" src="src/main.js"></script>
+
+<div id="book" role="dialog" aria-label="Trick list" hidden><div><header><h2>Tricks</h2><span id="bookn"></span><button id="bookx">Close</button></header><div id="list"></div></div></div>
+<noscript>Handplant needs JavaScript.</noscript>
+<script>for (const k of ['error', 'unhandledrejection']) addEventListener(k, () => { if (!document.body.classList.contains('ready')) document.getElementById('note').textContent = 'The park didn\u2019t load. Check your connection and reload. If it still won\u2019t start, try Chrome or update your browser.'; }, true);</script>
+<script type="module" src="game/main.js"></script>
 </body>
 </html>

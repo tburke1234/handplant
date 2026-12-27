@@ -14,6 +14,7 @@ export class Sound {
     const p = e.power ?? 0.6;
     switch (e.type) {
       case 'slap': this.hiss(t, 'lowpass', 1400, 0.7, 0.25 + p * 0.5, 0.07); this.hiss(t, 'highpass', 2600, 0.6, 0.12 * p + 0.03, 0.03); this.tone(t, 'sine', 170, 80, 0.3 * p + 0.06, 0.09); break;
+      case 'tap': this.hiss(t, 'lowpass', 900, 0.7, 0.10 + p * 0.3, 0.05); this.tone(t, 'sine', 210, 120, 0.05 + p * 0.12, 0.05); break;
       case 'pop': this.tone(t, 'triangle', 330, 120, 0.75, 0.1); this.hiss(t, 'bandpass', 1700, 1.2, 0.8, 0.06); this.hiss(t + 0.01, 'highpass', 3500, 0.7, 0.25, 0.04); break;
       case 'land': for (const k of [0, 0.022]) { this.hiss(t + k, 'bandpass', 1150 - k * 9000, 1.1, 0.35 + p * 0.55, 0.075); this.tone(t + k, 'triangle', 210, 75, 0.35 + p * 0.4, 0.11); } break;
       case 'bump': this.tone(t, 'triangle', 150, 70, 0.25 * p + 0.06, 0.09); this.hiss(t, 'bandpass', 900, 1, 0.3 * p, 0.05); break;
@@ -32,10 +33,10 @@ export class Sound {
   }
   squeak(t, k = 1, v = 0.3) { const o = this.c.createOscillator(), o2 = this.c.createOscillator(), fl = this.c.createBiquadFilter(), g = this.c.createGain(); o.type = 'sawtooth'; o2.type = 'square'; for (const x of [o, o2]) { x.frequency.setValueAtTime(420 * k, t); x.frequency.exponentialRampToValueAtTime(980 * k, t + 0.045); x.frequency.exponentialRampToValueAtTime(560 * k, t + 0.13); x.connect(fl); x.start(t); x.stop(t + 0.18); } fl.type = 'bandpass'; fl.frequency.value = 1500 * k; fl.Q.value = 2.2; this.env(g, t, 0.01, v, 0.13); fl.connect(g).connect(this.out); }
   ride(s, t = this.c.currentTime) {
-    const set = (p, v) => p.setTargetAtTime(v, t, 0.03), v = s.speed, r = s.grounded ? Math.min(v / 7, 1) : 0, g = s.grind ? 1 : 0;
+    const set = (p, v) => p.setTargetAtTime(v, t, 0.03), v = s.speed, r = s.grounded ? Math.min(v / 7, 1) : 0, g = s.grind && !s.grind.stall ? 1 : 0;
     set(this.rollA.g.gain, r * 0.55); set(this.rollA.fl.frequency, 160 + v * 70); set(this.rollB.g.gain, r * r * 0.24); set(this.rollB.fl.frequency, 600 + v * 130);
     set(this.wind.g.gain, Math.min(v / 10, 1) ** 2 * 0.12); set(this.grindA.g.gain, g * 0.5); set(this.grindB.g.gain, g * 0.22); set(this.grindA.fl.frequency, 1700 + v * 180);
-    const sc = s.hands.some(h => h.touch) && v > 0.8 && !s.grind ? Math.min(v / 5, 1) : 0; set(this.scrape.g.gain, sc * 0.2);
+    const sc = s.slide ? 1.6 * Math.min(v / 5, 1) : s.hands.some(h => h.touch && !h.push) && v > 0.8 && !s.grind ? Math.min(v / 5, 1) : 0; set(this.scrape.g.gain, sc * 0.2);
   }
   // a small lazy poolside groove, scheduled a little ahead
   groove(until) {

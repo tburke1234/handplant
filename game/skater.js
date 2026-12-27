@@ -1,0 +1,510 @@
+// The whole ride: you stand on the board with your hands. They stick to the deck
+// like feet, one comes off to push the ground, and everything else is tricks.
+// It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
+// so a headset, a phone and the demo rider all ride the same board.
+import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, WALL } from './park.js';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js';
+
+const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
+const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+export const TUNE = {
+  gravity: 8.2, wheel: 0.12, hand: 0.07,
+  eye: 0.82,            // how high your eyes ride above the ground
+  deck: 0.135, half: [0.44, 0.125],   // deck height, and its half length and half width
+  maxRoll: 9.5, drag: 0.13, air: 0.004,
+  pushGain: 1.05,       // roll speed earned per m/s of hand sweep
+  pushKeep: 0.42,       // share of current speed that every push adds to
+  pop: 1.05,            // both hands stamping the deck this fast = pop
+};
+
+export class Skater {
+  constructor() {
+    const V = () => new Vector3();
+    Object.assign(this, { pos: V(), vel: V(), up: V(), ground: V(), dir: V(), flat: V(), rig: V(), feet: V(), lean: V(), headW: V(), boardP: V(), popDir: V(), from: V() });
+    this.headQ = new Quaternion(); this.boardQ = new Quaternion(); this.baseQ = new Quaternion();
+    this.yaw = 0; this.eyeY = 1.5; this.leanSide = 0; this.leanBack = 0; this.tilt = 0.5; this.face = V().set(0, 0, -1);
+    this.hands = [-1, 1].map(side => ({
+      side, local: V(), prev: V(), from: V(), to: V(), vel: V(), quat: new Quaternion(), quatL: new Quaternion(), pos: V(), show: V(), n: V().set(0, 1, 0), up: V().set(0, 1, 0),
+      on: true, onT: 0, slot: [side * -0.17, side * 0.03], mix: 1, touch: false, press: 0, peak: 0, age: 0, plant: 0, planted: false, pushing: 0,
+      trigger: false, grip: false, flickT: 0, valid: false, holding: null,
+    }));
+    this.ducks = DUCKS.map(p => ({ home: new Vector3(...p), pos: new Vector3(...p), vel: V(), hit: 0 }));
+    this.events = []; this.score = 0; this.best = 0; this.duckCount = 0; this.autoTurn = false; this.fresh = true;
+    this.reset();
+  }
+
+  reset(at = SPAWN) {
+    this.yaw = at.yaw ?? 0;
+    this.dir.set(-sin(this.yaw), 0, -cos(this.yaw)); this.flat.copy(this.dir);
+    this.pos.set(at.x, (at.y ?? 0) + TUNE.wheel, at.z);
+    this.vel.copy(this.dir).multiplyScalar(at.speed ?? 0); if (at.vy) this.vel.y = at.vy;
+    this.up.set(0, 1, 0); this.ground.set(0, 1, 0); this.from.copy(this.pos);
+    Object.assign(this, { grounded: true, airT: 0, popT: 9, grind: null, grindCool: 0, flip: null, body: null, grab: null, plant: null, bail: 0, manual: 0, manualName: '', spin: 0, peakY: 0, takeoffY: 0, touchdown: 9,
+      steer: 0, twist: null, weight: 0, slide: 0, slideT: 0, pivot: 0, wallT: 0, offT: 0, oneT: 0, tuck: 0, vert: false, didPop: false, popName: 'Ollie', airTricks: 0, dip: 0, dipV: 0, vYaw: 0, vPitch: 0, vRoll: 0, vLift: 0, vSlide: 0, wish: {} });
+    this.combo = { names: [], pts: 0, live: 0, open: false };
+    for (const h of this.hands) Object.assign(h, { touch: false, planted: false, plant: 0, holding: null, on: false, mix: 1, onT: 0 });
+    this.fresh = true; this.placeRig(); this.pose(0);
+  }
+  // stand (or sit) how you like, then call this: your eyes become rider height
+  calibrate(head) { this.eyeY = head.y; this.feet.set(head.x, 0, head.z); this.fresh = true; }
+
+  emit(type, data = {}) { this.events.push({ type, ...data }); }
+  toWorldDir(v, out) { const c = cos(this.yaw), s = sin(this.yaw); return out.set(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
+  toRoomDir(v, out) { const c = cos(this.yaw), s = sin(this.yaw); return out.set(v.x * c - v.z * s, v.y, v.x * s + v.z * c); }
+  toWorld(v, out) { return this.toWorldDir(v, out).add(this.rig); }
+  toLocal(v, out) { D2.copy(v).sub(this.rig); return this.toRoomDir(D2, out); }
+  turn(a) { this.yaw = wrap(this.yaw + a); this.placeRig(); }
+  get deckY() { return this.eyeY - TUNE.eye + TUNE.deck; }
+  // where a palm rests on the deck, in the player's own room space
+  deckRoom(f, u, out) { const q = this.flat; D2.set(q.x * f - q.z * u, 0, q.z * f + q.x * u); this.toRoomDir(D2, out); out.x += this.feet.x; out.z += this.feet.z; out.y = this.deckY + 0.02; return out; }
+
+  placeRig() {
+    // your head rides above the board; it tips only part way with the slope so the horizon stays calm
+    A.copy(this.up).lerp(UP, this.tilt).normalize().multiplyScalar(TUNE.eye - TUNE.wheel).add(this.pos);
+    B.set(this.feet.x, this.eyeY, this.feet.z); this.toWorldDir(B, C); this.rig.copy(A).sub(C);
+  }
+
+  // input: {head:{p,q}, hands:[{p,q,trigger,grip,push,valid}×2], wish:{steer,brake,aim,pop,flip,grab,plant,body,spin}}
+  update(dt, input) {
+    dt = min(dt, 0.05); const head = input.head, w = this.wish = input.wish || {}; w.aim ||= [0, 0];
+    if (this.fresh) this.lastHeadY = head.p.y;
+    // the board keeps itself a little ahead of your head, where your hands want to be; walking carries it along
+    F1.set(0, 0, -1).applyQuaternion(head.q).setY(0); if (F1.lengthSq() > 0.05) { F1.normalize(); if (this.fresh) this.face.copy(F1); else this.face.lerp(F1, 1 - exp(-dt * 1.2)); }
+    const ahead = this.autoTurn ? 0 : 0.16;
+    this.lean.set(head.p.x + this.face.x * ahead - this.feet.x, 0, head.p.z + this.face.z * ahead - this.feet.z);
+    if (this.fresh) { this.feet.add(this.lean); this.lean.set(0, 0, 0); }
+    const L = this.lean.length(), follow = this.autoTurn && !this.fresh ? 0 : L > 0.36 ? 1 - 0.36 / L : 1 - exp(-dt / 3);
+    D.copy(this.lean).multiplyScalar(follow); this.feet.add(D); this.lean.sub(D); this.toWorldDir(D, E1); if (!this.fresh) this.pos.add(E1);
+    this.toWorldDir(this.lean, E1); const go = this.heading(F1);
+    this.leanSide = E1.x * -go.z + E1.z * go.x; this.leanBack = -(E1.x * go.x + E1.z * go.z);
+    const pump = this.fresh ? 0 : (head.p.y - this.lastHeadY) / dt; this.lastHeadY = head.p.y; this.pump = clamp((this.pump || 0) * 0.7 + pump * 0.3, -2, 2);
+
+    this.hands.forEach((h, i) => {
+      const s = input.hands[i]; h.valid = s.valid !== false;
+      h.from.copy(this.fresh || !h.wasValid ? s.p : h.prev); h.to.copy(s.p); h.wasValid = h.valid;
+      D.copy(s.p).sub(h.from).divideScalar(dt); if (D.length() > 12) D.setLength(12);
+      h.vel.lerp(D, this.fresh ? 1 : 1 - exp(-dt * 60));
+      h.prev.copy(s.p); h.quatL.copy(s.q); h.trigger = !!s.trigger; h.grip = !!s.grip; h.push = s.push || 0; h.pushing = max(0, h.pushing - dt);
+      if (this.fresh) { h.vel.set(0, 0, 0); this.toWorld(s.p, h.pos); }
+    });
+    this.fresh = false;
+
+    this.steering(dt);
+    if (w.pop) this.pop(1.9 + w.pop * 2.9);
+    const n = max(1, Math.ceil(dt * 180)), q = dt / n;
+    for (let i = 1; i <= n; i++) { for (const h of this.hands) h.local.copy(h.from).lerp(h.to, i / n); this.step(q); }
+    this.toWorld(head.p, this.headW); this.blockHead();
+    Y.setFromAxisAngle(UP, this.yaw); this.headQ.copy(Y).multiply(head.q);
+    for (const h of this.hands) { h.quat.copy(Y).multiply(h.quatL); if (!h.valid) this.toWorld(h.local, h.pos); }
+    this.air(dt); this.grabs(dt); this.groundTricks(dt); this.scoring(dt); this.duckHits(dt); this.pose(dt);
+  }
+
+  heading(out) { return this.vel.x ** 2 + this.vel.z ** 2 > 0.12 ? out.copy(this.vel).setY(0).normalize() : out.copy(this.flat); }
+  get speed() { return this.vel.length(); }
+  get supported() { return this.grounded || !!this.grind; }
+
+  // ------------------------------------------------------------ steering
+  // lean, twist the deck like handlebars, or use a stick or keys. All of it is eased, never snapped.
+  steering(dt) {
+    const w = this.wish, [a, b] = this.hands; let s = clamp(w.steer || 0, -1, 1), brake = !!w.brake;
+    if (!this.autoTurn) {
+      const l = this.leanSide; s += sign(l) * clamp((abs(l) - 0.05) / 0.17, 0, 1);
+      if (a.on && b.on && min(a.onT, b.onT) > 0.1) {
+        const t = atan2(b.local.z - a.local.z, b.local.x - a.local.x); if (this.twist == null) this.twist = t;
+        const d = wrap(t - this.twist); s += clamp(d / 0.5, -1, 1); if (abs(d) > 0.75 && this.speed > 2) brake = true;     // a big twist kicks the board sideways
+        this.twist = wrap(this.twist + d * (1 - exp(-dt / 2.2)));
+      } else this.twist = null;
+    }
+    this.steer += (clamp(s, -1, 1) - this.steer) * (1 - exp(-dt * 9)); this.braking = brake;
+    const on = this.hands.filter(h => h.on), mean = on.length ? on.reduce((t, h) => t + h.slot[0], 0) / on.length : 0;
+    const t = this.autoTurn ? w.aim[1] || 0 : clamp((on.length === 2 ? clamp(mean / 0.3, -1, 1) : 0) - sign(this.leanBack) * clamp((abs(this.leanBack) - 0.12) / 0.14, 0, 1) + (this.supported ? w.aim[1] : 0), -1, 1);   // peering down at the board is not a manual
+    this.weight += (t - this.weight) * (1 - exp(-dt * 14));
+  }
+
+  step(dt) {
+    this.popT += dt; this.grindCool -= dt; this.touchdown += dt;
+    if (!this.grind && !this.plant) this.vel.y -= TUNE.gravity * dt;
+    this.placeRig();
+    for (const h of this.hands) if (h.valid) this.hand(h, dt);
+    this.checkPop();
+    if (this.plant) this.stepPlant(dt); else if (this.grind) this.stepGrind(dt); else this.stepBoard(dt);
+    this.up.lerp(this.grind || this.plant ? UP : this.ground, 1 - exp(-dt * (this.grounded ? 15 : 7))).normalize();
+    const k = this.dir, m = hypot(k.x, k.z); if (m > 0.35) { D.set(k.x / m, 0, k.z / m); this.flat.lerp(D, 1 - exp(-dt * 30)); if (this.flat.lengthSq() < 0.01) this.flat.copy(D); this.flat.normalize(); }
+    this.dipV += (-190 * this.dip - 20 * this.dipV) * dt; this.dip = clamp(this.dip + this.dipV * dt, -0.12, 0.3);
+    this.placeRig();
+  }
+
+  // ------------------------------------------------------------ hands
+  hand(h, dt) {
+    if (this.plant?.hand === h) { h.on = false; return; }
+    // is it over the deck? Judged in your own room, so it works the same up a ramp as on the flat
+    const y = h.local.y - this.deckY, q = this.flat, air = !this.supported; h.y = y;
+    D.set(h.local.x - this.feet.x, 0, h.local.z - this.feet.z); this.toWorldDir(D, W);
+    const f = W.x * q.x + W.z * q.z, u = -W.x * q.z + W.z * q.x; h.f = f; h.u = u;
+    const free = this.flip || this.bail > 0.25 || this.plant?.hand === h || h.push || (h.trigger && air);
+    const on = !free && (h.on ? abs(u) < 0.29 && abs(f) < 0.64 && y < (air ? 0.5 : 0.2) : abs(u) < 0.21 && abs(f) < 0.54 && y < (air ? 0.32 : 0.12) && h.vel.y < 0.8 && hypot(h.vel.x, h.vel.z) < 2.4);
+    if (on !== h.on) { h.on = on; h.onT = 0; if (on) { h.slot = [clamp(f, -0.36, 0.36), clamp(u, -0.085, 0.085)]; h.landV = -h.vel.y; if (!air || this.airT > 0.2) this.emit('tap', { hand: h, power: clamp(-h.vel.y / 3, 0.05, 0.6) }); } }
+    h.onT += dt;
+    if (on) {
+      const k = 1 - exp(-dt * 18); h.slot[0] += (clamp(f, -0.36, 0.36) - h.slot[0]) * k; h.slot[1] += (clamp(u, -0.085, 0.085) - h.slot[1]) * k;
+      this.toWorld(h.local, h.pos); h.touch = false; h.press = h.peak = h.age = 0; h.scrape = 0; return;
+    }
+    if (h.push) { this.toWorld(h.local, h.pos); this.thrust(h, dt); return; }
+
+    this.toWorld(h.local, T);
+    // walk the hand from where it was to where it wants to be, sliding on anything solid
+    P.copy(h.pos); D.copy(T).sub(P); if (D.length() > 0.9) P.copy(T);
+    const hops = max(1, Math.ceil(D.length() / 0.05)); let touched = false;
+    for (let i = 1; i <= hops; i++) {
+      P.lerp(T, 1 / (hops - i + 1)); const d = handSdf(P.x, P.y, P.z) - TUNE.hand;
+      if (d < 0) { normal(handSdf, P, N); P.addScaledVector(N, -d); touched = true; h.n.copy(N); }
+    }
+    h.pos.copy(P); this.toWorldDir(h.vel, W); const into = -W.dot(h.n);
+    h.age = touched && h.touch ? h.age + dt : 0;
+    if (touched && !h.touch) { h.peak = 0; h.plant = 0; h.planted = false; this.emit('slap', { hand: h, power: clamp(into / 3, 0.05, 1) }); }
+    h.touch = touched; h.press = touched ? into : 0; h.peak = touched ? max(h.peak * exp(-dt * 10), into) : 0;
+    if (!touched) { h.scrape = 0; return; }
+    S.copy(W).addScaledVector(h.n, into).negate();       // sweep: the way this hand wants to send you
+    if (this.supported) this.shove(h, S, dt);
+    else if (!this.plant) {
+      // in the air your hands carry you: hold on, haul up, push off
+      const want = h.grip && h.age < 0.09 ? 0 : max(into, 0) * 1.22, vn = this.vel.dot(h.n);
+      if (vn < want) this.vel.addScaledVector(h.n, want - vn);
+      D.copy(S).sub(this.vel); D.addScaledVector(h.n, -D.dot(h.n));
+      const most = (h.grip ? 220 : this.popT < 0.22 ? 0 : 42) * dt; if (D.length() > most) D.setLength(most); this.vel.add(D);
+      const deep = clamp(P.sub(T).dot(h.n), 0, 0.4); this.pos.addScaledVector(h.n, min(deep * 0.2, 4 * dt)); h.plant += dt;
+    }
+    h.scrape = this.vel.length();
+  }
+  // a keyboard push: the hand sweeps in the picture, the ground answers here
+  thrust(h, dt) {
+    h.touch = this.grounded; h.pushing = 0.15; if (!this.grounded) return;
+    if (h.pushId !== h.push) { h.pushId = h.push; const v = this.speed; h.goal = min(TUNE.maxRoll, v + 2.1 - v * 0.12); this.emit('slap', { hand: h, power: 0.5 }); }
+    h.n.copy(this.ground); const v = this.vel.length(), back = this.vel.dot(this.dir) < -0.2 ? -1 : 1;
+    D.copy(v > 0.25 ? this.vel : D.copy(this.dir).multiplyScalar(back)).normalize(); if (v < h.goal) this.vel.addScaledVector(D, min(h.goal - v, 10.5 * dt));
+    h.scrape = v;
+  }
+
+  shove(h, sweep, dt) {
+    if (this.grind) { if (this.grind.stall) return; const v = sweep.dot(this.grind.tan) * this.grind.sign; if (v > this.grind.v) this.grind.v = min(this.grind.v + 14 * dt, v * 1.2); return; }
+    sweep.addScaledVector(this.ground, -sweep.dot(this.ground)); this.vel.addScaledVector(this.ground, -this.vel.dot(this.ground));
+    const s = sweep.length(), v = this.vel.length();
+    if (s > 0.45) {
+      if (h.age < 0.035) return; D.copy(sweep).divideScalar(s);
+      const goal = min(TUNE.maxRoll, TUNE.pushGain * s + TUNE.pushKeep * v), align = v > 0.05 ? this.vel.dot(D) / v : 1;
+      if (v < 0.9 || align > -0.2) {
+        if (v > 0.05) this.bend(D, (v < 0.9 ? 14 : 2.2 * clamp(s / 2, 0, 1)) * dt); else this.vel.copy(D).multiplyScalar(0.06);
+        const now = this.vel.length(); if (now < goal) this.vel.multiplyScalar(min(goal, now + 24 * dt) / max(now, 1e-3)); h.pushing = 0.15;
+      } else this.slow(13 * dt);
+    } else if (v > 0.3 && h.age > 0.12) {
+      // a hand left on the ground is a rudder: it slows you a little and swings you round it
+      this.slow((h.grip ? 9 : 0.9) * dt); const side = sign(h.u) * clamp(abs(h.u) / 0.35, 0, 1);
+      this.turnVel(side * 1.7 * clamp(v / 2, 0, 1) * dt);
+    }
+  }
+  slow(dv) { const v = this.vel.length(); this.vel.multiplyScalar(max(0, v - dv) / max(v, 1e-4)); }
+  turnVel(a) { this.vel.applyAxisAngle(this.ground, -a); }
+  bend(dir, most) {
+    const v = this.vel.length(); D2.copy(this.vel).divideScalar(v); const a = acos(clamp(D2.dot(dir), -1, 1)); if (a < 1e-3) return;
+    X.crossVectors(D2, dir); if (X.lengthSq() < 1e-6) X.copy(this.ground); this.vel.applyAxisAngle(X.normalize(), min(a, most));
+  }
+
+  // stamp both hands on the deck, or yank it up, and it pops. One hand on the deck and one slammed on the ground is a boneless.
+  checkPop() {
+    if (this.autoTurn || this.bail || this.plant) return;
+    const [a, b] = this.hands, da = -a.vel.y, db = -b.vel.y, down = (da + db) / 2, sweep = h => hypot(h.vel.x, h.vel.z); let v = 0, name = null;
+    if (a.on && b.on) {
+      if (this.touchdown < 0.15 && !this.grind) return;
+      const settled = min(a.onT, b.onT) > 0.12, need = settled ? TUNE.pop : 1.7;
+      if (down > need && min(da, db) > need * 0.55 && down > (sweep(a) + sweep(b)) / 2) v = down; else if (settled && down < -1.5 && max(da, db) < -1.0) v = -down * 0.92;
+      if (this.grind && this.grind.t < 0.2) v = 0;
+    } else if (this.grind) return;
+    else if (a.on !== b.on) { const h = a.touch ? a : b.touch ? b : null; if (h && h.age > 0.03 && h.press > 1.6 && h.press > sweep(h) * 1.5) { v = h.press * 1.12; name = 'Boneless'; } }
+    else if (a.touch && b.touch && min(a.age, b.age) > 0.035 && a.press + b.press > max(1.8, sweep(a) + sweep(b))) v = (max(a.press, a.peak) + max(b.press, b.peak)) / 2;
+    if (v) this.pop(1.6 + v * 0.85, name);
+  }
+  pop(lift, name) {
+    lift = clamp(lift, 2.4, 5);
+    if (this.supported && this.popT > 0.28 && !this.bail) {
+      D.copy(this.grind ? UP : this.ground).lerp(UP, 0.35).normalize(); const g = this.grind; if (g) this.leaveGrind();
+      const vn = max(0, this.vel.dot(D)); this.vel.addScaledVector(D, max(lift - vn, lift * 0.5)); if (g?.stall) this.vel.addScaledVector(g.open, 1.1);
+      const fakie = this.vel.dot(this.dir) < -0.3, nose = this.weight * (fakie ? -1 : 1) > 0.6;
+      this.popName = name || (fakie ? 'Fakie ollie' : nose ? 'Nollie' : 'Ollie'); this.prefix = name ? '' : fakie ? 'Fakie ' : nose ? 'Nollie ' : ''; this.noseUp = nose ? -1 : 1;
+      this.popped = lift; this.popDir.copy(D); this.takeoff(); this.popT = 0; this.grounded = false; this.airT = 0.04; this.didPop = true; this.pos.y += 0.02; this.dipV -= 1.2;
+      this.emit('pop', { power: lift / 5 }); if (name === 'Boneless') { this.trick(name, 160); this.airTricks = 1; }
+    } else if (this.popT < 0.1 && lift > this.popped) { this.vel.addScaledVector(this.popDir, lift - this.popped); this.popped = lift; }
+  }
+  takeoff() { this.spin = 0; this.takeoffY = this.pos.y; this.peakY = this.pos.y; this.from.copy(this.pos); this.lastYaw = null; this.didPop = false; this.vert = this.ground.y < 0.45; this.offT = this.oneT = 0; this.vertTurn = 0; this.vertAt = sign(this.vel.x * -this.ground.z + this.vel.z * this.ground.x) || 1; this.tail = this.ground.clone(); }
+
+  // ------------------------------------------------------------ board
+  stepBoard(dt) {
+    const was = this.grounded, before = Math.sqrt(max(0, this.vel.lengthSq() - this.vel.dot(this.ground) ** 2));
+    this.pos.addScaledVector(this.vel, dt); let hit = 0, near = false;
+    if (was && this.ground.y < 0.6 && before > 1.5 && this.onWall() && this.popT > 0.2) { // tyres hold the wall while you carry speed
+      const d = sdf(this.pos.x, this.pos.y, this.pos.z) - TUNE.wheel; if (d > 0 && d < 0.09) { normal(sdf, this.pos, N); if (N.z < -0.5 && abs(N.x) < 0.2) { this.pos.addScaledVector(N, -d); const o = this.vel.dot(N); if (o > 0) this.vel.addScaledVector(N, -o); } }
+    }
+    for (let i = 0; i < 3; i++) {
+      const d = sdf(this.pos.x, this.pos.y, this.pos.z) - TUNE.wheel; if (d > 0.012) break;
+      normal(sdf, this.pos, N); if (d < 0) this.pos.addScaledVector(N, -d);
+      const vn = this.vel.dot(N); if (vn < 0) { hit = max(hit, -vn); this.vel.addScaledVector(N, -vn); }
+      if (N.y > -0.05 && vn < 0.35 && this.popT > 0.08) { near = true; if (N.y > 0.03 || !was) this.ground.copy(N); }
+    }
+    if (near) {
+      if (!was) this.land(hit);
+      this.grounded = true; this.airT = 0;
+      // curves and gentle kinks turn your speed instead of eating it
+      if (was && hit < before * 0.45 && before > 0.2) this.vel.setLength(before);
+      if (was && hit > 1.2) { this.emit('bump', { power: clamp(hit / 5, 0, 1) }); this.dipV += hit * 0.25; }
+      this.roll(dt);
+    } else {
+      if (was) { this.takeoff(); this.airT = 0; }
+      this.grounded = false; this.airT += dt; this.peakY = max(this.peakY, this.pos.y);
+      // coming off a wall: drift back over the transition unless you shove yourself elsewhere
+      if (this.vert && !this.hands.some(h => h.touch)) { D.copy(this.tail).setY(0); if (D.lengthSq() > 0.01) { D.normalize(); const o = this.vel.dot(D); if (o > -0.7 && o < 0.5) this.vel.addScaledVector(D, 1.7 * dt); } }
+      if (!this.vert) this.ground.lerp(UP, 1 - exp(-dt * 3)).normalize();
+      this.vel.multiplyScalar(1 - TUNE.air * dt); this.tryGrind();
+    }
+  }
+  onWall() { return this.pos.z > 14.6 && this.pos.x > WALL.x0 - 0.1 && this.pos.x < WALL.x1 + 0.1 && this.pos.y < WALL.h - 0.04; }
+  roll(dt) {
+    if (this.ground.y < 0.45 && this.vel.y > -0.2 && this.vel.y < 1.3 && this.speed < 1.5) { this.tryGrind(true); if (this.grind) return; }
+    let v = this.vel.length(); const sl = this.braking && v > 1.6 && this.ground.y > 0.7;
+    this.slow((TUNE.drag + 0.011 * v * v) * dt * (v < 0.35 && this.ground.y > 0.98 ? 2.5 : 1));
+    if (this.braking) this.slow((sl ? 4.6 : 6) * dt); this.slide = sl ? (this.slide || sign(this.steer) || 1) : 0; this.slideT = sl ? this.slideT + dt : 0;
+    if (this.ground.y < 0.95 && v > 0.5 && this.pump > 0.15) this.vel.multiplyScalar(1 + this.pump * 0.5 * dt);
+    v = this.vel.length(); if (v > 11) this.vel.setLength(11);
+    if (abs(this.steer) > 0.02) {
+      if (v > 0.8) this.turnVel(this.steer * 1.9 * clamp(v / 2.2, 0.35, 1) * dt);
+      else { const a = -this.steer * 2.6 * dt; this.dir.applyAxisAngle(this.ground, a); this.vel.applyAxisAngle(this.ground, a); if (this.autoTurn) this.yaw = wrap(this.yaw + a); this.pivot += abs(a); }
+    }
+    if (v > 0.8 || abs(this.steer) < 0.1) this.pivot = 0;
+    // the board swings to face the way it rolls, nose or tail first
+    this.dir.addScaledVector(this.ground, -this.dir.dot(this.ground)); if (this.dir.lengthSq() < 1e-4) this.dir.copy(this.vel); this.dir.normalize();
+    if (v > 0.25) {
+      D.copy(this.vel).divideScalar(v); D.multiplyScalar(D.dot(this.dir) < -0.05 ? -1 : 1); const a = acos(clamp(D.dot(this.dir), -1, 1));
+      if (a > 1e-3) { X.crossVectors(this.dir, D); if (X.lengthSq() < 1e-8) X.copy(this.ground); this.dir.applyAxisAngle(X.normalize(), min(a, (4 + a * 9) * dt)); }
+      if (this.autoTurn) this.followYaw(dt);
+    }
+  }
+  followYaw(dt) {
+    const flat = hypot(this.vel.x, this.vel.z); if (flat < 0.8) return; const a = wrap(atan2(-this.vel.x, -this.vel.z) - this.yaw);
+    this.yaw = wrap(this.yaw + clamp(a * 5.5, -4, 4) * dt * clamp(flat / 2, 0, 1));
+  }
+  land(hit) {
+    const air = this.airT; this.touchdown = 0; if (air < 0.08) return;
+    this.emit('land', { power: clamp(hit / 6, 0.1, 1), air }); this.dipV += min(hit, 6) * 0.42;
+    if (this.flip) { if (this.flip.u > 0.55) this.endFlip(); else return this.crash(); }
+    if (this.body) { if (this.body.u > 0.7) this.endBody(); else return this.crash(); }
+    const height = this.peakY - max(this.takeoffY, this.pos.y), turns = Math.round(abs(this.spin) / PI);
+    if (this.didPop && air > 0.3 && !this.airTricks && !turns) this.trick(this.popName, this.popName === 'Ollie' ? 50 : 80);
+    if (this.vert && this.autoTurn && height > 0.35 && turns < 2) this.trick(this.vertAt > 0 ? 'Backside air' : 'Frontside air', 120);
+    else if (turns && air > 0.3) { const n = min(turns, 8) * 180; this.trick(`${n}`, turns * 130, `${this.spin > 0 ? 'Backside' : 'Frontside'} ${n}`); }
+    if (height > 1.1) this.trick('Big air', Math.round(height * 110), `${height.toFixed(1)} m air`);
+    this.gaps(air); this.airTricks = 0; this.combo.live = 1.5;
+  }
+  gaps(air) {
+    const a = this.from, b = this.pos; if (air < 0.35) return;
+    if (poolD(a.x, 0, a.z) > 0 && a.y > -0.1 && b.y < -0.4 && !this.vert) this.trick('Acid drop', 250);
+    if (a.y > 0.9 && b.y < 0.4 && a.z < -8.6 && b.z > -7.6 && abs(b.x - 16) < 3) this.trick('Stair set', 350);
+    const s = (13.4 - a.x) / (b.x - a.x); if (s > 0 && s < 1 && abs(a.z + (b.z - a.z) * s + 1.2) < 3.4 && a.y < 0.5) this.trick('Ledge hop', 150);
+  }
+  crash() {
+    this.flip = this.body = this.grab = null; this.bail = 0.9; this.airTricks = 0; this.vel.multiplyScalar(0.5);
+    this.combo = { names: [], pts: 0, live: 0, open: false }; this.emit('bail');
+  }
+
+  // ------------------------------------------------------------ grinds and stalls
+  tryGrind(rolling = false) {
+    if (this.grindCool > 0 || (this.airT < 0.05 && !rolling) || this.vel.y > 0.6 || this.bail || this.body) return;
+    P.copy(this.pos).addScaledVector(rolling ? this.ground : UP, -TUNE.wheel * 0.6); const near = nearestRail(P, rolling ? 0.26 : 0.32); if (!near || (rolling && near.rail.kind !== 'coping')) return;
+    const r = near.rail; railPoint(r, near.s, P, D); const along = this.vel.dot(D), flat = hypot(this.vel.x, this.vel.z), aim = this.wish.aim, aimed = this.autoTurn && hypot(...aim) > 0.4;
+    const lip = r.kind === 'coping', slowly = lip && abs(along) < 1.4 && flat < 1.5 && abs(this.vel.y) < 2.6;
+    if (!slowly && (rolling || abs(along) < 1.2 || abs(along) < flat * 0.58 || this.airT < 0.1)) return;
+    if (this.flip) { if (this.flip.u > 0.5) this.endFlip(); else return; }
+    let c = abs(this.dir.x * D.x + this.dir.z * D.z) / max(hypot(this.dir.x, this.dir.z), 0.2); c = acos(clamp(c, 0, 1));
+    const g = this.grind = { rail: r, s: near.s, v: abs(along), sign: sign(along) || 1, tan: D.clone(), t: 0, stall: slowly, w: 0 };
+    if (slowly) {
+      g.open = E1.set(-D.z, 0, D.x).normalize().clone(); if (sdf(P.x + g.open.x * 0.35, P.y - 0.3, P.z + g.open.z * 0.35) < 0.05) g.open.negate(); g.v = 0;
+      g.name = this.weight > 0.55 ? 'Nose stall' : this.weight < -0.55 ? 'Tail stall' : c < 0.7 || abs(this.steer) > 0.4 ? 'Axle stall' : 'Rock to fakie';
+      g.look = [g.name === 'Axle stall' ? 0 : PI / 2, g.name === 'Tail stall' ? 0.35 : g.name === 'Nose stall' ? -0.35 : 0, 0]; this.trick(g.name, 140);
+    } else { g.name = aimed ? this.aimGrind(aim) : grindName(c, this.weight, abs(this.spin) > 1.2, this.airT); g.look = GRINDS[g.name].slice(1); this.trick(g.name, GRINDS[g.name][0]); }
+    this.airTricks = 1; this.dipV += 0.5; this.emit('grind', { power: slowly ? 0.4 : 0.8 });
+  }
+  aimGrind(aim) { const n = grindAim(...aim); return this.airT > 0.62 && n === 'Tailslide' ? 'Bluntslide' : this.airT > 0.62 && n === 'Noseslide' ? 'Nosebluntslide' : n; }   // drop in from high for the blunt
+  stepGrind(dt) {
+    const g = this.grind; g.t += dt;
+    if (g.stall) {
+      railPoint(g.rail, g.s, P, g.tan); P.y += TUNE.wheel * 0.7; this.pos.lerp(P, 1 - exp(-dt * 26)); this.vel.set(0, 0, 0); this.combo.pts += 60 * dt;
+      if (g.t > 0.6) { const o = g.open; this.leaveGrind(); this.grindCool = 0.9; this.ground.copy(o).addScaledVector(UP, 0.12).normalize(); this.pos.addScaledVector(o, 0.17); this.pos.y -= 0.1; this.vel.copy(o).multiplyScalar(0.7); this.vel.y = -0.9; this.dir.set(-o.x * 0.12, 1, -o.z * 0.12).normalize(); this.takeoff(); this.vert = true; this.airT = 0; }
+      return;
+    }
+    g.s += g.sign * g.v * dt; const end = !g.rail.loop && (g.s < 0 || g.s > g.rail.length);
+    railPoint(g.rail, clamp(g.s, g.rail.loop ? -1e9 : 0, g.rail.loop ? 1e9 : g.rail.length), P, D); g.tan.lerp(D, 1 - exp(-dt * 25)).normalize();
+    g.v += -D.y * g.sign * TUNE.gravity * 0.8 * dt - 0.55 * dt; P.y += TUNE.wheel * 0.75; this.pos.lerp(P, 1 - exp(-dt * 30));
+    this.vel.copy(D).multiplyScalar(g.sign * g.v); this.combo.pts += 100 * dt;
+    D.copy(g.tan).multiplyScalar(g.sign); this.dir.lerp(D, 1 - exp(-dt * 14)).normalize(); if (this.autoTurn) this.followYaw(dt);
+    // shift your weight mid-grind and it becomes another grind
+    const aim = this.wish.aim, aimed = this.autoTurn && hypot(...aim) > 0.4, was = GRINDS[g.name], ang = abs(was[1]);
+    const next = aimed ? grindAim(...aim) : this.autoTurn ? g.name : grindName(ang, this.weight, g.name === 'Lipslide' || g.name === 'Tailslide', 0);
+    if (next !== g.name && !/blunt/.test(g.name)) { g.w += dt; if (g.w > 0.22) { g.w = 0; g.name = next; g.look = GRINDS[next].slice(1); this.trick(next, GRINDS[next][0]); this.emit('grind', { power: 0.5 }); } } else g.w = 0;
+    const off = g.t > 0.35 && abs(this.steer) > 0.75;
+    if (end || g.v < 0.7 || off) {
+      this.heading(F1); this.leaveGrind(); if (end) this.vel.y += 0.7;
+      if (off) { const s = sign(this.steer) * 1.4; this.vel.x += -F1.z * s; this.vel.z += F1.x * s; this.vel.y += 0.8; } this.takeoff();
+    }
+  }
+  leaveGrind() { this.grind = null; this.grindCool = 0.45; this.grounded = false; this.airT = 0.05; this.ground.copy(UP); this.combo.live = 1.5; this.emit('grindEnd'); }
+
+  // a handplant asked for by key: catch the nearest edge or wall with one hand and hang there
+  startPlant() {
+    if (this.supported || this.plant || this.flip || this.body || this.bail) return false;
+    D.copy(this.vel).setY(0); let wall = null; if (D.lengthSq() > 0.5) { D.normalize(); for (let t = 0.2; t < 2.2 && !wall; t += 0.1) { P.copy(this.pos).addScaledVector(D, t); P.y += 0.15; if (sdf(P.x, P.y, P.z) < 0.03) { if (normal(sdf, P, N).y > 0.35) break; if (t > 1.15) return false; wall = N.clone(); } } }
+    const near = wall ? null : nearestRail(this.pos, 1.25); let p = null, n = UP, open = null, name = 'Handplant', rail = null;
+    if (near) { p = new Vector3(); rail = near.rail; railPoint(rail, near.s, p, D); open = new Vector3(-D.z, 0, D.x).normalize(); if (sdf(p.x + open.x * 0.35, p.y - 0.3, p.z + open.z * 0.35) < sdf(p.x - open.x * 0.35, p.y - 0.3, p.z - open.z * 0.35)) open.negate(); }
+    else if (wall) { p = P.clone(); n = wall; name = 'Wallplant'; open = n.clone().setY(0).normalize(); }
+    else { const d = sdf(this.pos.x, this.pos.y, this.pos.z); if (d > 0.95 || this.vel.y > 0) return false; n = normal(sdf, this.pos, new Vector3()); p = this.pos.clone().addScaledVector(n, -d); if (n.y < 0.5) { name = 'Wallplant'; open = n.clone().setY(0).normalize(); } }
+    const i = (p.x - this.pos.x) * -this.flat.z + (p.z - this.pos.z) * this.flat.x < 0 ? 0 : 1;
+    this.plant = { p, n: n.clone(), open, name, t: 0, hand: this.hands[i], keep: this.vel.clone(), y0: this.pos.y, rail }; this.grab = null;
+    this.trick(name, 300); this.airTricks = 1; this.emit('plant', { hand: this.hands[i] }); return true;
+  }
+  stepPlant(dt) {
+    const k = this.plant; k.t += dt; const out = k.open || UP, rise = 0.16 + 0.17 * smooth(k.t / 0.35);
+    T.copy(k.p).addScaledVector(k.n, k.name === 'Wallplant' ? 0.55 : rise).addScaledVector(out, k.name === 'Wallplant' ? 0 : k.open ? 0.16 : 0); if (k.name === 'Wallplant') T.y += 0.35 * smooth(k.t / 0.3);
+    this.pos.lerp(T, 1 - exp(-dt * 9)); this.vel.set(0, 0, 0); this.ground.lerp(UP, 1 - exp(-dt * 6)).normalize(); this.airT += dt; this.peakY = max(this.peakY, this.pos.y); this.combo.pts += 170 * dt;
+    const h = k.hand; h.pos.copy(k.p).addScaledVector(k.n, 0.045); h.n.copy(k.n); h.touch = true; h.on = false;
+    if ((!this.wish.plant && k.t > 0.45) || k.t > 1.25) {
+      this.plant = null; h.touch = false; this.popT = 0.1;
+      if (k.name === 'Wallplant') { this.vel.copy(k.open).multiplyScalar(2.6); this.vel.y = 2.6; this.vert = false; this.ground.copy(UP); this.dir.copy(k.open); }
+      else if (k.open) { this.vel.copy(k.open).multiplyScalar(1.25); this.vel.y = 1.3; if (k.rail.kind === 'coping') { this.vert = true; this.tail = k.open.clone(); this.ground.copy(k.open); } }
+      else { this.vel.copy(k.keep).setY(0).multiplyScalar(0.8); this.vel.y = 2.4; }
+      this.emit('pop', { power: 0.5 });
+    }
+  }
+
+  // ------------------------------------------------------------ in the air
+  timeToGround() {
+    P.copy(this.pos); D.copy(this.vel); for (let t = 0; t < 1.8; t += 0.06) { D.y -= TUNE.gravity * 0.06; P.addScaledVector(D, 0.06); if (sdf(P.x, P.y, P.z) < TUNE.wheel) return t + 0.03; } return 1.8;
+  }
+  air(dt) {
+    const w = this.wish;
+    if (this.flip || this.body) {
+      const left = max(0.08, this.timeToGround() - 0.05);
+      const f = this.flip; if (f) { const rush = clamp((1 - f.u) * f.time / left, 1, 2.6); f.u += dt / f.time * rush; f.t += dt; f.ease *= exp(-dt * 11); if (f.u >= 1) this.endFlip(); }
+      const b = this.body; if (b) { b.u += dt / b.time * clamp((1 - b.u) * b.time / left, 0.8, 1.7); if (b.u >= 1) this.endBody(); }
+    }
+    if (w.flip) this.startFlip(w.flip); if (w.body) this.startBody(w.body); if (!w.plant || this.supported) this.hung = false; else if (!this.plant && !this.hung) this.hung = this.startPlant();
+    // headset: hold a trigger in the air and flick that hand any of eight ways. Flick hard for the big version
+    for (const h of this.hands) {
+      h.flickT -= dt; h.offAt = h.on || h.touch ? 0 : (h.offAt || 0) + dt; if (!h.trigger || h.flickT > 0 || h.touch || this.supported) continue;
+      this.toWorldDir(h.vel, W); const f = this.flat, side = -W.x * f.z + W.z * f.x, fwd = W.x * f.x + W.z * f.z, rise = max(W.y, 0), s = hypot(side, fwd);
+      if (s > 1.7 && s > rise * 0.8) { h.flickT = 0.32; this.startFlip(flipFor(side, fwd), s > 3.6 ? 1 : 0); } else if (rise > 2.6 && s < rise * 0.45 && h.offAt > 0.12) { h.flickT = 0.32; this.startFlip('varial', 1); }
+    }
+    if (this.supported || this.plant) return;
+    // turning round in mid air, in your room or on the keys, counts as a spin
+    const spin = w.spin || 0; this.spinV = (this.spinV || 0) + (spin * 8.6 - (this.spinV || 0)) * (1 - exp(-dt * 12));
+    if (!this.autoTurn) { F1.set(0, 0, -1).applyQuaternion(this.headQ); const y = atan2(-F1.x, -F1.z); if (this.lastYaw != null) { const d = wrap(y - this.lastYaw); if (abs(d) < 1.2) this.spin += d; } this.lastYaw = y; }
+    else if (abs(this.spinV) > 0.05) { const a = this.spinV * dt; this.spin += a; if (this.vert) this.dir.applyAxisAngle(this.ground, a); else { this.turn(a); this.dir.applyAxisAngle(UP, a); } }
+    if (this.vert && this.autoTurn && !spin && this.vel.y < 1.4 && this.vertTurn < PI && this.peakY - this.takeoffY > 0.12) { const a = min(PI - this.vertTurn, 5.4 * dt); this.vertTurn += a; this.dir.applyAxisAngle(this.ground, a * this.vertAt); }
+  }
+  startFlip(kind, tier = 0) {
+    if (this.supported || this.grab || this.bail || this.plant || this.airT < 0.03) return false; const set = FLIPS[kind], f = this.flip;
+    if (f) { // tap again mid flip for the bigger one
+      if (f.t < 0.09 || f.tier >= FLIPS[f.kind].length - 1 || f.u > 0.92) return false; const a = f.set[f.tier], b = f.set[++f.tier], big = q => max(abs(q[2]), abs(q[3]), abs(q[4]));
+      f.time = 0.3 + 0.16 * big(b); f.u *= big(a) / big(b); f.ease = 1; f.off = [2, 3, 4].map(i => a[i] * smooth2(f.u * big(b) / big(a)) - b[i] * smooth2(f.u)); this.emit('flip'); return true;
+    }
+    tier = min(tier, set.length - 1); const b = set[tier]; this.flip = { kind, set, tier, u: 0, t: 0, ease: 0, off: [0, 0, 0], time: 0.3 + 0.16 * max(abs(b[2]), abs(b[3]), abs(b[4])), late: this.vel.y < -0.6 && this.airT > 0.3 };
+    this.emit('flip'); return true;
+  }
+  flipAngles(out) { const f = this.flip, b = f.set[f.tier], e = smooth2(min(f.u, 1)); for (let i = 0; i < 3; i++) out[i] = b[i + 2] * e + f.off[i] * f.ease; return out; }
+  endFlip() {
+    const f = this.flip; this.flip = null; if (!f) return; const [name, pts, , yaw] = f.set[f.tier]; if (abs(yaw % 1) === 0.5) this.dir.negate();
+    const pre = f.late ? 'Late ' : this.didPop && !this.airTricks ? this.prefix : ''; this.trick(name, Math.round(pts * (pre ? 1.4 : 1)), pre ? pre + name.toLowerCase().replace(/^(\d)/, '$1') : name); this.airTricks = 1; this.offT = this.oneT = -0.15; this.emit('catch');
+  }
+  startBody(way) { if (this.supported || this.body || this.bail || this.plant || this.airT < 0.03) return; const left = this.timeToGround(); if (left < 0.42) return; this.body = { way, u: 0, time: clamp(left * 0.86, 0.45, 0.95) }; this.grab = null; this.emit('flip'); }
+  endBody() { const b = this.body; this.body = null; const cork = abs(this.spin) > 2.2; this.trick(cork ? 'Corked 360' : b.way > 0 ? 'Backflip' : 'Frontflip', cork ? 700 : 450); this.airTricks = 1; }
+
+  grabs(dt) {
+    const w = this.wish, up = !this.supported && !this.plant && this.airT > 0.06 && !this.flip && !this.body;
+    if (!up) { this.grab = null; for (const h of this.hands) h.holding = null; return; }
+    const held = this.hands.filter(h => h.grip && !h.touch && abs(h.f) < 0.62 && abs(h.u) < 0.42 && h.y < 0.55);
+    let name = w.grab || null; if (!name && held.length && !this.autoTurn) {
+      if (this.grab) name = this.grab.name; else if (held.length > 1) name = (held[0].f + held[1].f) / 2 > 0.24 ? 'Rocket air' : 'Truckdriver';
+      else { const h = held[0]; name = h.f > 0.3 ? (h.side < 0 && h.u > 0.1 ? 'Madonna' : 'Nosegrab') : h.f < -0.3 ? 'Tailgrab' : h.u >= 0 ? (h.side < 0 ? 'Mute' : 'Indy') : h.side > 0 ? 'Stalefish' : this.leanBack > 0.1 || h.y > 0.3 ? 'Method' : 'Melon'; }
+    }
+    if (name && this.grab?.name !== name) { this.grab = { name, t: 0, def: GRABS[name] }; this.emit('grab', { hand: this.hands[GRABS[name][1] % 2] }); } else if (!name) this.grab = null;
+    const g = this.grab; if (g) { g.t += dt; if (g.t > 0.14 && !g.paid) { g.paid = true; this.trick(g.name, g.def[0]); this.airTricks = 1; } if (g.paid) this.combo.pts += 180 * dt; }
+    this.hands.forEach((h, i) => { h.holding = g && (g.def[1] === 2 || g.def[1] === i) ? 'board' : null; });
+    // letting go is a trick too
+    const [a, b] = this.hands, off = h => !h.on && !h.touch && !h.trigger && !h.holding && (h.y > 0.3 || abs(h.u) > 0.42 || abs(h.f) > 0.7);
+    if (off(a) && off(b) && this.airT > 0.12 && !g) { this.offT += dt; if (this.offT > 0.26 && !this.offPaid) { const name = a.pos.distanceTo(b.pos) > 1.2 ? 'Superman' : abs(a.f - b.f) > 0.62 ? 'Airwalk' : 'No-hander'; this.offPaid = true; this.trick(name, LET_GO[name]); this.airTricks = 1; } if (this.offPaid) this.combo.pts += 180 * dt; } else { this.offT = min(this.offT, 0); this.offPaid = false; }
+    const lone = !g && ((a.on && !b.touch && b.y > 0.5) || (b.on && !a.touch && a.y > 0.5)); this.oneT = lone ? this.oneT + dt : min(this.oneT, 0); if (this.oneT > 0.26 && !this.onePaid) { this.onePaid = true; this.trick('One-hander', 120); this.airTricks = 1; } if (!lone) this.onePaid = false;
+    for (const h of this.hands) if (h.touch && h.plant > 0.22 && !h.planted && sdf(this.pos.x, this.pos.y, this.pos.z) > 0.3) { h.planted = true; const name = h.n.y < 0.4 ? 'Wallplant' : 'Handplant'; this.trick(name, 300); this.airTricks = 1; this.emit('plant', { hand: h }); } else if (h.planted && h.touch && h.plant < 2) this.combo.pts += 150 * dt;
+  }
+
+  groundTricks(dt) {
+    this.bail = max(0, this.bail - dt); const v = this.speed, on = this.hands.filter(h => h.on).length;
+    const want = this.grounded && v > 0.7 && !this.hands.some(h => h.touch || h.push || h.pushing > 0) && abs(this.weight) > 0.6 && !this.slide && this.ground.y > 0.8 && !this.bail;
+    this.manual = want ? this.manual + dt : 0; if (want) this.manualSide = sign(this.weight);
+    if (this.manual > 0.3) { const n = !this.autoTurn && on === 1 ? 'One-hand manual' : this.manualSide > 0 ? 'Nose manual' : 'Manual'; if (n !== this.manualName) { this.manualName = n; this.trick(n, n === 'Manual' ? 90 : 120); } this.combo.pts += 70 * dt; this.combo.live = max(this.combo.live, 0.8); } else if (!want) this.manualName = '';
+    if (this.slideT > 0.3 && !this.slid) { this.slid = true; this.trick('Powerslide', 110); } if (!this.slide) this.slid = false; if (this.slid) this.combo.pts += 60 * dt;
+    if (this.pivot > 2.5) { this.pivot = -9; this.trick('Kickturn', 40); }
+    const steep = this.grounded && this.ground.y < 0.5 && v > 1.2; this.wallT = steep ? this.wallT + dt : 0;
+    const onWall = this.onWall(); if (this.wallT > (onWall ? 0.22 : 0.5) && !this.walled) { this.walled = true; this.trick(onWall ? 'Wallride' : 'Bowl carve', onWall ? 200 : 140); } if (!steep) this.walled = false; if (this.walled) { this.combo.pts += 90 * dt; this.combo.live = max(this.combo.live, 0.8); }
+  }
+  trick(name, pts, label = name) { const c = this.combo; c.names.push(label); c.pts += pts; c.open = true; c.live = 1.5; this.emit('trick', { name, pts, label }); }
+  scoring(dt) {
+    const c = this.combo; if (!c.open) return; if (this.supported && !this.grind) c.live -= dt;
+    if (c.live <= 0) { const mult = min(c.names.length, 12), total = Math.round(c.pts / 10) * 10 * mult; this.score += total; this.best = max(this.best, total); this.emit('bank', { total, mult, names: c.names }); this.combo = { names: [], pts: 0, live: 0, open: false }; }
+  }
+
+  blockHead() {
+    const d = sdf(this.headW.x, this.headW.y, this.headW.z) - 0.17; if (d >= 0) return; normal(sdf, this.headW, N); N.y = min(N.y, 0); if (N.lengthSq() < 0.04) return; N.normalize();
+    this.pos.addScaledVector(N, -d); const vn = this.vel.dot(N); if (vn < 0) this.vel.addScaledVector(N, -vn * 1.2); this.headW.addScaledVector(N, -d); this.placeRig();
+  }
+  duckHits(dt) {
+    for (const k of this.ducks) {
+      if (k.hit) {
+        k.hit += dt; k.vel.y -= 7 * dt; k.pos.addScaledVector(k.vel, dt); const d = sdf(k.pos.x, k.pos.y, k.pos.z) - 0.16;
+        if (d < 0) { normal(sdf, k.pos, N); k.pos.addScaledVector(N, -d); const vn = k.vel.dot(N); if (vn < 0) { k.vel.addScaledVector(N, -1.7 * vn); k.vel.multiplyScalar(0.8); if (vn < -1) this.emit('squeak', { power: 0.3 }); } } continue;
+      }
+      if (this.hands.some(h => h.show.distanceTo(k.pos) < 0.36) || this.headW.distanceTo(k.pos) < 0.36 || (this.autoTurn && A.copy(this.headW).lerp(this.pos, 0.5).distanceTo(k.pos) < 0.62)) {
+        const h = this.hands.reduce((a, b) => a.show.distanceTo(k.pos) < b.show.distanceTo(k.pos) ? a : b); k.hit = dt; this.toWorldDir(h.vel, W);
+        k.vel.copy(this.vel).multiplyScalar(0.8).addScaledVector(W, 0.6); k.vel.y = max(k.vel.y, 2.6) + 1; this.duckCount++; this.emit('duck', { hand: h, left: this.ducks.length - this.duckCount }); this.trick('Duck slap', 250);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ how the board and hands look this frame
+  pose(dt) {
+    const k = r => dt ? 1 - exp(-dt * r) : 1, up = this.up, v = this.speed, fwd = F1.copy(this.dir).addScaledVector(up, -this.dir.dot(up)); if (fwd.lengthSq() < 1e-4) fwd.copy(this.flat); fwd.normalize();
+    const side = E1.crossVectors(fwd, up).normalize(); M.makeBasis(side, up, D.copy(fwd).negate()); Q.setFromRotationMatrix(M);
+    if (this.baseQ.angleTo(Q) > 2.6) this.baseQ.copy(Q); else this.baseQ.slerp(Q, k(32));       // riding fakie is not a spin
+    let yaw = 0, pitch = 0, roll = -this.steer * 0.2 * clamp(v / 3, 0, 1) * (this.grounded ? 1 : 0), lift = 0, slip = 0; const g = this.grind, b = this.grab;
+    if (g) { [yaw, pitch, slip] = g.look; yaw *= g.sign > 0 ? 1 : 1; lift = abs(yaw) > 1 ? -0.035 : 0.01; }
+    else if (this.manual > 0.03) { const s = -this.manualSide; pitch = s * (0.25 + 0.03 * sin(this.manual * 7)); lift = 0.055; }
+    else if (this.slide) { yaw = -this.slide * 1.25; roll = this.slide * 0.12; }
+    else if (this.grounded && abs(this.steer) > 0.15 && v < 0.8) { pitch = 0.13; lift = 0.02; }
+    else if (b) { const e = smooth(b.t / 0.16); roll = b.def[4] * e; pitch = b.def[5] * e; }
+    else if (!this.supported && this.didPop && this.airT < 0.34) pitch = 0.62 * sin(min(1, this.airT / 0.34) * PI) * (this.noseUp || 1);
+    // hands that are up while you fly bring the board up with them
+    const on = this.hands.filter(h => h.on); let tuck = 0; if (!this.supported && !this.plant) tuck = this.autoTurn ? (this.flip ? 0.05 : b ? 0.16 : clamp(this.airT * 0.5, 0, 0.1)) : on.length ? clamp(on.reduce((s, h) => s + h.y, 0) / on.length, 0, 0.32) : 0.04;
+    if (this.plant) { tuck = 0.12; roll = this.plant.hand.side * 0.7; pitch = 0.25; }
+    this.tuck += (tuck - this.tuck) * k(16); const r = this.supported ? 16 : 13;
+    this.vYaw += (yaw - this.vYaw) * k(r); this.vPitch += (pitch - this.vPitch) * k(r + 6); this.vRoll += (roll - this.vRoll) * k(r); this.vLift += (lift - this.vLift) * k(r); this.vSlide += (slip - this.vSlide) * k(r);
+    const Bq = this.boardQ.copy(this.baseQ); Bq.multiply(Q.setFromAxisAngle(UP, this.vYaw)).multiply(Q.setFromAxisAngle(XX, this.vPitch)).multiply(Q.setFromAxisAngle(ZZ, this.vRoll));
+    const p = this.boardP.copy(this.pos).addScaledVector(up, this.vLift + this.tuck - TUNE.wheel); if (abs(this.vSlide) > 0.001) p.addScaledVector(D.set(0, 0, -1).applyQuaternion(Bq), this.vSlide);
+    if (this.flip) { const a = this.flipAngles(ANG), e = min(this.flip.u, 1); Bq.multiply(Q.setFromAxisAngle(UP, a[1] * PI * 2)).multiply(Q.setFromAxisAngle(XX, a[2] * PI * 2)).multiply(Q.setFromAxisAngle(ZZ, -a[0] * PI * 2)); p.addScaledVector(up, 0.08 - 0.07 * sin(PI * e)).sub(D.set(0, 0.08, 0).applyQuaternion(Bq)); }
+    if (this.bail > 0) { const t = 1 - this.bail / 0.9, a = sin(PI * min(1, t)); p.addScaledVector(side, a * 0.8).addScaledVector(up, abs(sin(t * PI * 2)) * 0.36 * (1 - t)); Bq.multiply(Q.setFromAxisAngle(D.set(0.4, 0.5, 1).normalize(), smooth(t) * PI * 4)); }
+    D.set(0, 1, 0).applyQuaternion(Bq);
+    this.hands.forEach((h, i) => {
+      const hold = h.on || h.holding, was = h.mix; h.mix = clamp(h.mix + (hold ? 7.5 : -7.5) * (dt || 1), 0, 1); const e = smooth(h.mix);
+      let f = h.slot[0], u = h.slot[1], y = TUNE.deck + 0.012; if (h.holding && b) { f = b.def[2]; u = b.def[1] === 2 ? h.side * b.def[3] : b.def[3]; y = TUNE.deck - 0.012 * (abs(u) > 0.1 ? 1 : 0); h.slot = [f, u]; }
+      y += max(0, abs(f) - 0.27) ** 2 * 2.2 + max(0, abs(f) - 0.27) * 0.12; C.set(u, y, -f).applyQuaternion(Bq).add(p); h.show.copy(h.pos).lerp(C, e); if (was === 1 && h.mix === 1) h.show.copy(C);
+      h.up.copy(h.touch || h.pushing > 0.05 ? h.n : UP).lerp(D, e).normalize(); h.flat = max(e, h.touch || h.pushing > 0.05 ? 1 : 0);
+    });
+  }
+}
+const smooth2 = t => t * 0.55 + smooth(t) * 0.45, ANG = [0, 0, 0], XX = new Vector3(1, 0, 0), ZZ = new Vector3(0, 0, 1), M = new Matrix4(), Q = new Quaternion(), Y = new Quaternion();
+const [A, B, C, D, D2, E1, F1, N, P, S, T, W, X] = Array.from({ length: 13 }, () => new Vector3());

@@ -1,0 +1,24 @@
+// Films one demo line. The rider is the real game: scripted hands, real physics.
+// node tools/record.mjs line outdir [first|last]
+import { createRequire } from 'module'; import fs from 'fs'; import { spawn } from 'child_process'; const { chromium } = createRequire('/')('playwright');
+const [line, dir, edge = ''] = process.argv.slice(2), W = 1280, H = 720, FPS = 30; const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: W, height: H } }); p.on('pageerror', e => console.log('PAGE ERROR', e.message));
+await p.goto('http://localhost:8080/index.html#still'); await p.waitForFunction(() => window.handplant); await p.evaluate(() => Promise.all(['400 40px Shrikhand', '600 40px Outfit', '700 40px Outfit'].map(f => document.fonts.load(f)))); await p.waitForTimeout(300);
+const frames = await p.evaluate(([line, W, H, FPS]) => {
+  const g = window.handplant, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = W; c.height = H; const R = { log: [], ride: [], f: 0, pop: null }; window.R = R; const s = g.skater, emit = s.emit.bind(s); let t = 0;
+  s.emit = (type, d = {}) => { emit(type, d); R.log.push([t, type, d.power ?? null]); if (type === 'trick') R.pop = { t, a: d.name, b: s.combo.names.length > 1 ? `${Math.round(s.combo.pts)} × ${s.combo.names.length}` : `+${d.pts}` }; if (type === 'bank' && d.mult > 1) R.pop = { t, a: `+${d.total}`, b: d.names.join(' + '), gold: 1 }; };
+  g.demo.i = line - 1; g.demo.next(); g.hud.last = ''; g.eye.fov = 92; g.eye.aspect = 4 / 3; g.eye.updateProjectionMatrix(); const total = Math.floor(g.demo.line.secs * FPS) - 1, name = g.demo.line.name, gl = g.renderer.domElement, pw = 384, ph = 288, px = W - pw - 28, py = H - ph - 28;
+  const text = (s, X, Y, font, col, w, al = 'left') => { x.font = font; x.textAlign = al; x.lineJoin = 'round'; x.lineWidth = w; x.strokeStyle = 'rgba(11,51,57,.9)'; x.strokeText(s, X, Y); x.fillStyle = col; x.fillText(s, X, Y); };
+  window.shoot = edge => { for (let k = 0; k < 2; k++) { g.tick(1 / 60); t += 1 / 60; } R.ride.push([t, s.speed, s.grounded, !!s.grind, s.hands.some(h => h.touch)]);
+    g.renderer.setViewport(0, 0, W, H); g.renderer.render(g.scene, g.cam); x.drawImage(gl, 0, 0, W, H);
+    g.renderer.setViewport(0, 0, pw, ph); g.renderer.setScissor(0, 0, pw, ph); g.renderer.setScissorTest(true); g.renderer.shadowMap.autoUpdate = false; g.renderer.render(g.scene, g.eye); g.renderer.shadowMap.autoUpdate = true; g.renderer.setScissorTest(false);
+    x.fillStyle = '#fff4e2'; x.beginPath(); x.roundRect(px - 6, py - 6, pw + 12, ph + 12, 26); x.fill(); x.save(); x.beginPath(); x.roundRect(px, py, pw, ph, 21); x.clip(); x.drawImage(gl, 0, H - ph, pw, ph, px, py, pw, ph); x.restore(); text('In the headset', px + pw - 14, py + 32, '700 21px Outfit', '#fff4e2', 6, 'right');
+    const q = t < 0.25 ? t / 0.25 : 1; x.globalAlpha = q; text(name, 34, H - 40, '46px Shrikhand', '#fff4e2', 12); x.globalAlpha = 1;
+    const P = R.pop; if (P && t - P.t < 1.3) { const a = t - P.t, k = a < 0.1 ? 0.7 + a * 3.6 : a < 0.18 ? 1.06 - (a - 0.1) * 0.75 : 1; x.save(); x.globalAlpha = a > 1 ? (1.3 - a) / 0.3 : 1; x.translate(W / 2, 128); x.scale(k, k); text(P.a, 0, 0, '76px Shrikhand', P.gold ? '#f3b02f' : '#fff4e2', 16, 'center'); text(P.b, 0, 42, '700 28px Outfit', P.gold ? '#fff4e2' : '#f3b02f', 9, 'center'); x.restore(); }
+    if (edge === 'first' && t < 1.75) { const a = Math.min(1, (1.75 - t) / 0.35); x.globalAlpha = a; x.fillStyle = 'rgba(11,51,57,.55)'; x.fillRect(0, 0, W, H); x.font = '190px Shrikhand'; x.textAlign = 'center'; x.fillStyle = '#f2603f'; x.fillText('Handplant', W / 2, H / 2 + 48); x.fillStyle = '#fff4e2'; x.fillText('Handplant', W / 2, H / 2 + 40); x.globalAlpha = 1; }
+    if (edge === 'last') { const a = Math.min(1, Math.max(0, (t - total / FPS + 0.6) / 0.5)); x.fillStyle = `rgba(11,51,57,${a})`; x.fillRect(0, 0, W, H); }
+    return c.toDataURL('image/jpeg', 0.93); };
+  return total; }, [+line, W, H, FPS]);
+const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-threads', '2', `${dir}/line-${line}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
+for (let i = 0; i < frames; i++) { const u = await p.evaluate(e => window.shoot(e), edge); if (!ff.stdin.write(Buffer.from(u.slice(23), 'base64'))) await new Promise(r => ff.stdin.once('drain', r)); }
+ff.stdin.end(); await new Promise(r => ff.on('close', r)); fs.writeFileSync(`${dir}/line-${line}.json`, JSON.stringify({ secs: frames / FPS, ...(await p.evaluate(() => ({ log: R.log, ride: R.ride }))) })); console.log(`line ${line}: ${frames} frames`); await b.close();
