@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Handplant</title>
+<meta name="claude:search" content="Handplant is a VR skateboarding game played in the browser. You sit low on a skateboard and move by pushing the ground with your hands, the way Gorilla Tag moves, then pop, flip, grab, grind and handplant around a drained swimming pool. Works in a VR headset, or on a computer or phone with keyboard or touch. Sunny 1960s pool look in teal, coral and mustard.">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0f4a52">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Shrikhand&display=swap">
+<style>
+:root{color-scheme:dark;--teal:#0f4a52;--cream:#fff4e2;--coral:#f2603f;--mustard:#f3b02f;--ink:#0b3339}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--teal);color:var(--cream);font:17px/1.45 Outfit,"Avenir Next",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
+main,#play-ui{position:fixed;inset:0;display:none}
+[data-mode=menu] main{display:flex}
+[data-mode=play] #play-ui{display:block;pointer-events:none}
+#play-ui button{pointer-events:auto}
+
+main{flex-direction:column;justify-content:flex-end;padding:20px clamp(18px,4vw,56px) clamp(18px,3.4vw,40px);background:linear-gradient(to top,rgb(11 51 57/.94) 0,rgb(11 51 57/.86) 34%,rgb(11 51 57/0) 72%)}
+h1{font:400 clamp(56px,10vw,128px)/.9 Shrikhand,"Cooper Black",serif;margin:0 0 .12em -.03em;color:var(--cream);text-shadow:0 .035em 0 var(--coral)}
+main p{margin:0;max-width:38em}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0 10px}
+.go button{min-height:54px;padding:0 28px;border-radius:27px;font-weight:700;font-size:19px;background:var(--coral);color:#2a0d05}
+.go button:hover{background:#ff7a58}
+#vr{display:none}
+.canvr #vr{display:block}
+.canvr #play{background:var(--cream);color:var(--ink)}
+#note{font-size:15px;min-height:1.45em}
+dl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 22px;margin:18px 0 0;padding-top:14px;border-top:2px solid rgb(255 244 226/.28)}
+dl div{display:block}
+dt{font-weight:700;color:var(--mustard)}
+dd{margin:0;font-size:15px;line-height:1.35}
+dd span{display:none}
+.canvr dd .v,body:not(.canvr)[data-input=keys] dd .k,body:not(.canvr)[data-input=touch] dd .t{display:inline}
+
+#top{position:absolute;inset:14px 16px auto;display:flex;align-items:flex-start;gap:10px}
+#score{font:400 44px/1 Shrikhand,serif;font-variant-numeric:tabular-nums;text-shadow:0 2px 0 var(--teal),0 0 14px rgb(11 51 57/.7)}
+#duckn,#combo{white-space:nowrap;font-weight:700;text-shadow:0 1px 6px rgb(11 51 57/.95)}
+#combo{color:var(--mustard);min-height:1.4em;font-size:20px}
+#top .r{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.pill{min-height:44px;padding:0 16px;border-radius:22px;background:rgb(11 51 57/.78);font-weight:600;font-size:15px}
+#shout{position:absolute;inset:17% 16px auto;text-align:center;opacity:0;text-shadow:0 3px 0 var(--teal),0 0 24px rgb(11 51 57/.65)}
+#big{font:400 clamp(36px,7vw,76px)/1 Shrikhand,serif}
+#small{font-weight:700;font-size:clamp(18px,2.4vw,26px);color:var(--mustard)}
+#shout.go{animation:shout 1.5s both}
+@keyframes shout{0%{opacity:0;transform:scale(.7)}10%{opacity:1;transform:scale(1.06)}18%{transform:none}75%{opacity:1}to{opacity:0}}
+#tip{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:11px 20px;border-radius:24px;background:rgb(11 51 57/.86);font-weight:600;text-align:center}
+#tip:empty{display:none}
+#pads{display:none}
+[data-input=touch] #pads{display:block}
+[data-input=touch] #tip{bottom:auto;top:136px}
+.hand{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));width:104px;height:104px;border-radius:50%;background:rgb(255 244 226/.9);color:var(--ink);font-weight:700;font-size:16px;box-shadow:inset 0 -7px 0 rgb(242 96 63)}
+.hand.on{transform:translateY(5px);background:var(--mustard)}
+.hand[data-hand="0"]{left:16px}.hand[data-hand="1"]{right:16px}
+#mid{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(132px,36vw)}
+#mid button{min-height:46px;border-radius:14px;background:rgb(11 51 57/.86);font-weight:700}
+#mid button:first-child{grid-column:1/3;background:var(--coral);color:#2a0d05}
+@media(max-width:820px){dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}}
+@media(max-width:820px) and (max-height:700px),(max-height:480px){dl{display:none}h1{font-size:56px}}
+@media(prefers-reduced-motion:reduce){#shout.go{animation-timing-function:steps(1)}}
+</style>
+</head>
+<body data-mode="menu">
+<canvas id="view" aria-label="Skatepark in a drained swimming pool"></canvas>
+
+<main>
+  <h1>Handplant</h1>
+  <p>You’re on a skateboard and your hands are the engine. Shove the ground to roll, slam it to fly, and hang off the edge of a drained pool.</p>
+  <div class="go"><button id="vr">Play in VR</button><button id="play">Play on this screen</button></div>
+  <p id="note" role="status"></p>
+  <dl>
+    <div><dt>Push</dt><dd><span class="v">Touch the ground and sweep your hand back</span><span class="k">Tap A and D, one for each hand</span><span class="t">Tap the left and right hands</span></dd></div>
+    <div><dt>Turn</dt><dd><span class="v">Drag one hand, or lean</span><span class="k">Hold A or D to drag that hand</span><span class="t">Hold one hand to drag it</span></dd></div>
+    <div><dt>Pop</dt><dd><span class="v">Slam both hands straight down</span><span class="k">Hold Space, then let go</span><span class="t">Hold Pop, then let go</span></dd></div>
+    <div><dt>Flip</dt><dd><span class="v">In the air, hold a trigger and flick that hand</span><span class="k">Arrow keys in the air</span><span class="t">Flip or Shove in the air</span></dd></div>
+    <div><dt>Grab</dt><dd><span class="v">Squeeze the grip on the board, or on the pool’s edge to handplant</span><span class="k">Hold E in the air. C changes view</span><span class="t">Hold Grab in the air</span></dd></div>
+  </dl>
+</main>
+
+<div id="play-ui">
+  <div id="top"><div><div id="score">0</div><div id="duckn"></div><div id="combo"></div></div>
+    <div class="r"><button class="pill" id="mute">Sound on</button><button class="pill" data-act="view" id="viewb">View</button><button class="pill" data-act="reset" id="resetb">Restart</button><button class="pill" id="quit">Menu</button></div></div>
+  <div id="shout" aria-live="polite"><div id="big"></div><div id="small"></div></div>
+  <div id="tip"></div>
+  <div id="pads">
+    <button class="hand" data-hand="0">Left hand</button><button class="hand" data-hand="1">Right hand</button>
+    <div id="mid"><button data-act="pop">Pop</button><button data-act="flip">Flip</button><button data-act="shove">Shove</button><button data-act="grab" style="grid-column:1/3">Grab</button></div>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

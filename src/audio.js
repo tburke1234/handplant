@@ -1,0 +1,55 @@
+// Every sound is synthesised, so there is nothing to download.
+export class Sound {
+  constructor(ctx, dest = ctx.destination) {
+    this.c = ctx; this.out = ctx.createGain(); this.out.gain.value = 0.9; const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; this.out.connect(comp).connect(dest);
+    const n = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = n.getChannelData(0); let s = 1; for (let i = 0; i < d.length; i++) { s = (s * 16807) % 2147483647; d[i] = s / 1073741823 - 1; } this.noise = n;
+    const loop = (type, f, q) => { const b = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); b.buffer = n; b.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; b.connect(fl).connect(g).connect(this.out); b.start(); return { fl, g, b }; };
+    this.rollA = loop('lowpass', 300, 0.8); this.rollB = loop('bandpass', 900, 0.7); this.wind = loop('bandpass', 500, 0.5); this.grindA = loop('bandpass', 2300, 5); this.grindB = loop('bandpass', 3900, 9); this.scrape = loop('bandpass', 1500, 1.4);
+    this.music = ctx.createGain(); this.music.gain.value = 0.3; this.music.connect(this.out); this.beat = 0; this.next = null; this.note = 0;
+  }
+  env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+  hiss(t, type, f, q, vol, d, to) { const b = this.c.createBufferSource(), fl = this.c.createBiquadFilter(), g = this.c.createGain(); b.buffer = this.noise; fl.type = type; fl.frequency.setValueAtTime(f, t); if (to) fl.frequency.exponentialRampToValueAtTime(to, t + d); fl.Q.value = q; this.env(g, t, 0.002, vol, d); b.connect(fl).connect(g).connect(this.out); b.start(t, (t * 0.37) % 1.5); b.stop(t + d + 0.05); }
+  tone(t, type, f, to, vol, d, a = 0.003, out = this.out) { const o = this.c.createOscillator(), g = this.c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to !== f) o.frequency.exponentialRampToValueAtTime(to, t + d); this.env(g, t, a, vol, d); o.connect(g).connect(out); o.start(t); o.stop(t + d + a + 0.05); }
+  event(e, t = this.c.currentTime) {
+    const p = e.power ?? 0.6;
+    switch (e.type) {
+      case 'slap': this.hiss(t, 'lowpass', 1400, 0.7, 0.25 + p * 0.5, 0.07); this.hiss(t, 'highpass', 2600, 0.6, 0.12 * p + 0.03, 0.03); this.tone(t, 'sine', 170, 80, 0.3 * p + 0.06, 0.09); break;
+      case 'pop': this.tone(t, 'triangle', 330, 120, 0.75, 0.1); this.hiss(t, 'bandpass', 1700, 1.2, 0.8, 0.06); this.hiss(t + 0.01, 'highpass', 3500, 0.7, 0.25, 0.04); break;
+      case 'land': for (const k of [0, 0.022]) { this.hiss(t + k, 'bandpass', 1150 - k * 9000, 1.1, 0.35 + p * 0.55, 0.075); this.tone(t + k, 'triangle', 210, 75, 0.35 + p * 0.4, 0.11); } break;
+      case 'bump': this.tone(t, 'triangle', 150, 70, 0.25 * p + 0.06, 0.09); this.hiss(t, 'bandpass', 900, 1, 0.3 * p, 0.05); break;
+      case 'flip': this.hiss(t, 'bandpass', 700, 1.6, 0.26, 0.3, 2400); break;
+      case 'catch': this.hiss(t, 'bandpass', 1500, 2, 0.4, 0.045); this.tone(t, 'triangle', 260, 170, 0.22, 0.05); break;
+      case 'grab': this.hiss(t, 'lowpass', 900, 0.8, 0.35, 0.05); break;
+      case 'plant': this.tone(t, 'sine', 392, 392, 0.16, 0.5); this.tone(t + 0.07, 'sine', 587, 587, 0.14, 0.6); break;
+      case 'grind': this.tone(t, 'square', 1240, 1180, 0.09, 0.2); this.hiss(t, 'bandpass', 2600, 3, 0.8, 0.12); break;
+      case 'grindEnd': this.hiss(t, 'bandpass', 2000, 4, 0.35, 0.08); break;
+      case 'bail': for (let i = 0; i < 6; i++) { const k = i * 0.085 + (i % 2) * 0.03; this.hiss(t + k, 'bandpass', 900 + i * 170, 1.2, 0.7 - i * 0.1, 0.07); this.tone(t + k, 'triangle', 240 - i * 18, 100, 0.4 - i * 0.06, 0.07); } break;
+      case 'duck': this.squeak(t, 1); this.squeak(t + 0.14, 1.25); break;
+      case 'squeak': this.squeak(t, 1.1, 0.12); break;
+      case 'trick': { const s = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22]; const f = 392 * 2 ** (s[Math.min(this.note++, 9)] / 12); this.tone(t, 'triangle', f, f, 0.17, 0.22); this.tone(t, 'sine', f * 2, f * 2, 0.07, 0.3); break; }
+      case 'bank': this.note = 0; [0, 4, 7, 12].forEach((s, i) => { const f = 523 * 2 ** (s / 12); this.tone(t + i * 0.055, 'triangle', f, f, 0.15, 0.25); }); break;
+    }
+  }
+  squeak(t, k = 1, v = 0.3) { const o = this.c.createOscillator(), o2 = this.c.createOscillator(), fl = this.c.createBiquadFilter(), g = this.c.createGain(); o.type = 'sawtooth'; o2.type = 'square'; for (const x of [o, o2]) { x.frequency.setValueAtTime(420 * k, t); x.frequency.exponentialRampToValueAtTime(980 * k, t + 0.045); x.frequency.exponentialRampToValueAtTime(560 * k, t + 0.13); x.connect(fl); x.start(t); x.stop(t + 0.18); } fl.type = 'bandpass'; fl.frequency.value = 1500 * k; fl.Q.value = 2.2; this.env(g, t, 0.01, v, 0.13); fl.connect(g).connect(this.out); }
+  ride(s, t = this.c.currentTime) {
+    const set = (p, v) => p.setTargetAtTime(v, t, 0.03), v = s.speed, r = s.grounded ? Math.min(v / 7, 1) : 0, g = s.grind ? 1 : 0;
+    set(this.rollA.g.gain, r * 0.55); set(this.rollA.fl.frequency, 160 + v * 70); set(this.rollB.g.gain, r * r * 0.24); set(this.rollB.fl.frequency, 600 + v * 130);
+    set(this.wind.g.gain, Math.min(v / 10, 1) ** 2 * 0.12); set(this.grindA.g.gain, g * 0.5); set(this.grindB.g.gain, g * 0.22); set(this.grindA.fl.frequency, 1700 + v * 180);
+    const sc = s.hands.some(h => h.touch) && v > 0.8 && !s.grind ? Math.min(v / 5, 1) : 0; set(this.scrape.g.gain, sc * 0.2);
+  }
+  // a small lazy poolside groove, scheduled a little ahead
+  groove(until) {
+    const c = this.c, spb = 60 / 98; if (this.next == null) this.next = c.currentTime + 0.1;
+    const chords = [[45, 60, 64, 67], [50, 60, 66, 69], [43, 59, 62, 66], [48, 59, 64, 67]], hz = m => 440 * 2 ** ((m - 69) / 12);
+    while (this.next < until) {
+      const b = this.beat, t = this.next, step = b % 8, ch = chords[Math.floor(b / 8) % 4], m = this.music, sw = step % 2 ? spb * 0.08 : 0;
+      if (step === 0 || step === 5) this.tone(t + sw, 'sine', 120, 45, 0.7, 0.16, 0.002, m);
+      if (step === 2 || step === 6) { const q = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); q.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = 1900; this.env(g, t, 0.001, 0.4, 0.09); q.connect(f).connect(g).connect(m); q.start(t, 0.3); q.stop(t + 0.15); }
+      { const q = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); q.buffer = this.noise; f.type = 'highpass'; f.frequency.value = 7000; this.env(g, t + sw, 0.004, step % 2 ? 0.07 : 0.12, 0.05); q.connect(f).connect(g).connect(m); q.start(t + sw, 0.7); q.stop(t + 0.12); }
+      if ([0, 3, 5, 6].includes(step)) this.tone(t + sw, 'triangle', hz(ch[0] + (step === 6 ? 7 : 0)), hz(ch[0] + (step === 6 ? 7 : 0)), 0.5, 0.24, 0.006, m);
+      if ([1, 4, 7].includes(step)) for (const k of ch.slice(1)) this.tone(t + sw, 'triangle', hz(k), hz(k), 0.13, 0.3, 0.004, m);
+      const mel = [76, 0, 74, 71, 0, 69, 0, 0, 0, 0, 74, 0, 76, 78, 0, 0, 74, 0, 71, 69, 0, 66, 0, 0, 0, 0, 67, 0, 71, 0, 0, 0][b % 32]; if (mel && Math.floor(b / 32) % 2) this.tone(t + sw, 'sine', hz(mel), hz(mel), 0.22, 0.42, 0.01, m);
+      this.beat++; this.next += spb / 2;
+    }
+  }
+}
