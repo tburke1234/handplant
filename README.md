@@ -32,9 +32,9 @@ own browser and press **Play in VR**.
 | Turn | Tip or twist the board with your hands, or left stick | Look where you want to go, or A and D | Left stick |
 | Jump | A or X, or lift a hand and hit the tail | Space | Hold Jump, let go |
 | Flip | In the air, hold a trigger and flick, or left stick | In the air, hold a mouse button and flick, or arrow keys | Swipe on Jump in the air |
-| Grab | Squeeze the grip on the board in the air | E | Grab |
+| Grab the board, the ground or a wall | Hold the back trigger, or squeeze the side button | E | Grab |
 | Get off or on | B or Y | B | Get off |
-| Shoot, in blasters | Trigger | Right mouse button or X | Shoot |
+| Shoot, in blasters | Trigger (the side button grabs) | Right mouse button or X | Shoot |
 | Turn your view | Right stick | Mouse | Drag |
 | Restart | Click the right stick | R | Restart |
 

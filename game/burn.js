@@ -2,7 +2,7 @@
 // metal on metal throws a few sparks. Nothing burns. The graphics chip moves everything: once
 // a puff or a spark is born nothing is worked out for it here, so it costs a headset almost nothing.
 import * as THREE from '../vendor/three.module.min.js';
-import { TUNE } from './skater.js?v=11';
+import { TUNE } from './skater.js?v=12';
 const NOISE = 'float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+1.),f.x),f.y); }';
 const { min, max, random, abs } = Math, clamp = (v, a, b) => max(a, min(b, v)), rnd = (a, b) => a + (b - a) * random();
 

@@ -2,7 +2,7 @@
 // it sticks to, and your body goes the other way. Let go while moving and you fly.
 // The same body also walks, jumps and climbs from plain key or thumb wishes.
 import { Vector3, Quaternion } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal } from './park.js?v=11';
+import { sdf, handSdf, normal } from './park.js?v=12';
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2 } = Math, clamp = (v, a, b) => max(a, min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const WALK = { gravity: 8.8, hand: 0.07, reach: 1.1, boost: 1.25, top: 7.8, eye: 0.8, run: 5.6, jump: 4.9, climb: 3.1 };
 const BODY = [[0, 0.16], [-0.3, 0.17]];      // head, and the belly under it: [height from the eyes, radius]

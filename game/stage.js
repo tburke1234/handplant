@@ -1,15 +1,15 @@
 // What the games look like: the other riders, names over their heads, race gates, blasters,
 // shots, and the boards of numbers. modes.js says what is true, this draws it.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, box, rod, ball } from './geo.js?v=11';
-import { sdf, normal } from './park.js?v=11';
-import { Avatar } from './avatar.js?v=11';
-import { GATES, GAMES } from './modes.js?v=11';
-import { buildCourse } from './places.js?v=11';
-import { buildSnow } from './snow.js?v=11';
-import { FINISH2, midX, snowY } from './hill.js?v=11';
-import { load } from './scene.js?v=11';
-import { FINISH, POINTS } from './course.js?v=11';
+import { INK, merge, box, rod, ball } from './geo.js?v=12';
+import { sdf, normal } from './park.js?v=12';
+import { Avatar } from './avatar.js?v=12';
+import { GATES, GAMES } from './modes.js?v=12';
+import { buildCourse } from './places.js?v=12';
+import { buildSnow } from './snow.js?v=12';
+import { FINISH2, midX, snowY } from './hill.js?v=12';
+import { load } from './scene.js?v=12';
+import { FINISH, POINTS } from './course.js?v=12';
 const V = THREE.Vector3, DISPLAY = '"Shrikhand", "Cooper Black", serif', BODY = '"Outfit", "Avenir Next", sans-serif', clamp = (v, a, b) => Math.max(a, Math.min(b, v)), UP = new V(0, 1, 0), Z = new V(0, 0, -1), A = new V(), B = new V(), C = new V(), N = new V(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
 export const LOOKS = [{ name: 'You', tint: INK.coral }, { fur: '#6b4630', face: '#f0c79a', helmet: '#4fb8b8', vest: '#f0553a', tint: '#4fb8b8' }, { fur: '#3b3f46', face: '#d9a77e', helmet: '#f5b02e', vest: '#4fb8b8', tint: '#f5b02e' }, { fur: '#4a5c3a', face: '#e8c49c', helmet: '#fff1dc', vest: '#d8567e', tint: '#ee7aa0' }];
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { c, g: c.getContext('2d'), t }; };

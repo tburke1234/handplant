@@ -1,11 +1,11 @@
 // The games: tag, blasters and the points race. Only the rules live here; stage.js draws them.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { sdf } from './park.js?v=11';
-import { Bot } from './bot.js?v=11';
-import { POINTS, FINISH, hitBy } from './course.js?v=11';
-import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=11';
-import { TUNE } from './skater.js?v=11';
-import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=11';
+import { sdf } from './park.js?v=12';
+import { Bot } from './bot.js?v=12';
+import { POINTS, FINISH, hitBy } from './course.js?v=12';
+import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=12';
+import { TUNE } from './skater.js?v=12';
+import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=12';
 const { min, max, abs, hypot, random, atan2, ceil, floor, PI } = Math, clamp = (v, a, b) => max(a, min(b, v)), V = () => new Vector3(), UP = new Vector3(0, 1, 0), bell = () => (random() + random() + random() - 1.5) / 1.5;
 export const GAMES = {
   free: { name: 'Free skate', what: 'The whole park to yourself. Find every trick.', brief: 'The whole park to yourself' },

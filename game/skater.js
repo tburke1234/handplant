@@ -3,9 +3,9 @@
 // It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
 // so a headset, a phone and the demo rider all ride the same board.
 import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=11';
-import { Loose } from './loose.js?v=11'; import { Foot, WALK } from './foot.js?v=11';
-import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=11';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=12';
+import { Loose } from './loose.js?v=12'; import { Foot, WALK } from './foot.js?v=12';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=12';
 
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -109,7 +109,7 @@ export class Skater {
       h.from.copy(this.fresh || !h.wasValid ? s.p : h.prev); h.to.copy(s.p); h.wasValid = h.valid;
       D.copy(s.p).sub(h.from).divideScalar(dt); if (D.length() > 12) D.setLength(12);
       h.vel.lerp(D, this.fresh ? 1 : 1 - exp(-dt * 60));
-      h.prev.copy(s.p); h.quatL.copy(s.q); h.trigger = !!s.trigger; h.grip = !!s.grip; h.push = s.push || 0; h.pull = s.pull ?? null; h.pushing = max(0, h.pushing - dt);
+      h.prev.copy(s.p); h.quatL.copy(s.q); h.trigger = !!s.trigger; h.grip = !!s.grip || h.trigger; h.push = s.push || 0; h.pull = s.pull ?? null; h.pushing = max(0, h.pushing - dt);
       if (this.fresh) { h.vel.set(0, 0, 0); this.toWorld(s.p, h.pos); }
     });
   }
@@ -251,7 +251,7 @@ export class Skater {
     const y = h.local.y - this.deckY, q = this.flat, air = !this.supported; h.y = y;
     D.set(h.local.x - this.feet.x, 0, h.local.z - this.feet.z); this.toWorldDir(D, W);
     const f = W.x * q.x + W.z * q.z, u = -W.x * q.z + W.z * q.x; h.f = f; h.u = u;
-    const free = this.flip || this.bail > 0.25 || this.plant?.hand === h || h.push || (h.trigger && air);
+    const free = this.flip || this.bail > 0.25 || this.plant?.hand === h || h.push || (h.trigger && !h.grip && air);
     // squeeze over the board and that hand is locked to it until you let go: ride, steer, push with the other one
     const down = abs(u) > 0.17 && y < 0.02 || y < -0.07; if (!h.grip || (h.hold === 'board' && down && !air)) h.hold = h.grip ? 'push' : null; else if (h.hold === 'push' && !air && !down && h.on) h.hold = 'board'; else if (!h.hold) h.hold = down && !air ? 'push' : h.on || (abs(u) < 0.32 && abs(f) < 0.66 && y > -0.1 && y < 0.55) ? 'board' : 'ground';
     if (h.hold === 'board' && !free && !air && abs(u) < 1 && abs(f) < 1.1) { if (!h.on) { h.on = true; h.onT = 0; h.slot = [clamp(f, -0.36, 0.36), clamp(u, -0.085, 0.085)]; this.spot(h); this.emit('grab', { hand: h }); } h.onT += dt; this.toWorld(h.local, h.pos); h.touch = false; h.press = h.peak = h.age = h.scrape = 0; return; }
@@ -517,11 +517,11 @@ export class Skater {
       const b = this.body; if (b) { b.u += dt / b.time * clamp((1 - b.u) * b.time / left, 0.8, 1.7); if (b.u >= 1) this.endBody(); }
     }
     if (w.flip) this.startFlip(w.flip); if (w.body) { this.bodyWant = w.body; this.bodyFor = 0.5; } if (this.bodyWant && !this.supported) { this.bodyFor -= dt; this.startBody(this.bodyWant); if (this.body || this.bodyFor < 0) this.bodyWant = 0; } if (!w.plant || this.supported) this.hung = false; else if (!this.plant && !this.hung) this.hung = this.startPlant();
-    // headset: hold a trigger in the air and flick that hand any of eight ways. Flick hard for the big version
+    // headset: a trigger grabs, and a sharp flick while you hold it flips the board, any of eight ways. Flick hard for the big version
     for (const h of this.hands) {
       h.flickT -= dt; h.offAt = h.on || h.touch ? 0 : (h.offAt || 0) + dt; if (!h.trigger || h.flickT > 0 || h.touch || this.supported) continue;
       this.toWorldDir(h.vel, W); const f = this.flat, side = -W.x * f.z + W.z * f.x, fwd = W.x * f.x + W.z * f.z, rise = max(W.y, 0), s = hypot(side, fwd);
-      if (s > 1.7 && s > rise * 0.8) { h.flickT = 0.32; this.startFlip(flipFor(side, fwd), s > 3.6 ? 1 : 0); } else if (rise > 2.6 && s < rise * 0.45 && h.offAt > 0.12) { h.flickT = 0.32; this.startFlip('varial', 1); }
+      if (s > 1.9 && s > rise * 0.8) { h.flickT = 0.32; if (this.grab && this.grab.t < 0.3) this.grab = null; this.startFlip(flipFor(side, fwd), s > 3.6 ? 1 : 0); } else if (rise > 2.6 && s < rise * 0.45 && h.offAt > 0.12) { h.flickT = 0.32; this.startFlip('varial', 1); }
     }
     if (this.supported || this.plant) return;
     // turning round in mid air, in your room or on the keys, counts as a spin
