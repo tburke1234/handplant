@@ -1,7 +1,7 @@
 // Every surface of the park, built from the same numbers the board rides on.
 // Runs in the browser at start-up, and in node when tools/art bakes the light.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { AREA, POOL, poolD, terrain, normal, waveQ, WAVE, FRONT, KICK, DECK, BANK, HUMP, WALL, BLOCKS, RAILS } from './park.js';
+import { AREA, POOL, poolD, terrain, normal, waveQ, WAVE, FRONT, KICK, DECK, BANK, HUMP, WALL, BLOCKS, RAILS } from './park.js?v=3';
 const { sin, cos, abs, min, max, sqrt, PI, hypot, ceil } = Math;
 
 // kinds: 0 floor, 1 plain concrete, 2 pool, 3 ramp face (stripes), 4 white blocks, 5 foliage, 6 sand, 7 glowing

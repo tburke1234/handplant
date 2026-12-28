@@ -8,7 +8,7 @@ function run(at, secs, hz, tick) {
 }
 const keys = (at, secs, script, hz = 72) => run(at, secs, hz, { make() { const s = new Skater(), d = new Driver(s); s.autoTurn = true; return { s, input: (t, dt, once) => { script?.(t, d, s, once); return d.update(dt); } }; } });
 // real hands: positions in the player's room, exactly what a headset reports. Eyes at 1.6 m, looking along -z
-const EYE = 1.6, REST = i => new Vector3(i ? 0.19 : -0.19, EYE - TUNE.eye + TUNE.deck - 0.02, -0.3);
+const EYE = 1.6, REST = i => new Vector3(i ? 0.19 : -0.19, EYE - TUNE.eye + TUNE.deck - 0.02, -0.28);
 const real = (at, secs, script, hz = 72) => run(at, secs, hz, { make() { const s = new Skater(), inp = { head: { p: new Vector3(0, EYE, 0), q: new Quaternion() }, hands: [0, 1].map(i => ({ p: REST(i), q: new Quaternion(), trigger: false, grip: false, valid: true })), wish: { aim: [0, 0] } }; s.calibrate(inp.head.p); return { s, input: (t, dt, once) => { script?.(t, inp, s, once); return inp; } }; } });
 const move = (h, a, b, u) => h.p.lerpVectors(a, b, Math.max(0, Math.min(1, u))), open = { x: 20, z: 10.6, yaw: Math.PI / 2 }, V = (x, y, z) => new Vector3(x, y, z), GROUND = EYE - TUNE.eye;
 const stroke = (h, i, t) => { const s = i ? 1 : -1, a = V(s * 0.34, GROUND + 0.2, -0.5), b = V(s * 0.34, GROUND + 0.04, -0.55), c = V(s * 0.34, GROUND + 0.02, 0.25); t < 0.12 ? move(h, REST(i), a, t / 0.12) : t < 0.18 ? move(h, a, b, (t - 0.12) / 0.06) : t < 0.42 ? move(h, b, c, (t - 0.18) / 0.24) : t < 0.7 ? move(h, V(s * 0.34, GROUND + 0.25, 0.2), REST(i), (t - 0.5) / 0.2) : h.p.copy(REST(i)); };
@@ -24,12 +24,12 @@ r = real({ ...open, speed: 3 }, 1.5, (t, i) => { const a = V(0.36, GROUND + 0.3,
 for (const [dx, dz, want] of [[-1, 0, 'Kickflip'], [1, 0, 'Heelflip'], [0, 1, 'Pop shove-it'], [0, -1, 'Impossible'], [-0.7, 0.7, 'Varial kickflip']]) { r = real({ ...open, speed: 3 }, 1.6, (t, i) => { for (const k of [0, 1]) if (t < 0.45) move(i.hands[k], REST(k).add(V(0, 0.09, 0)), REST(k).add(V(0, -0.2, 0)), (t - 0.2) / 0.08); const h = i.hands[0]; h.trigger = t > 0.47 && t < 0.68; if (t > 0.3 && t < 0.5) move(h, REST(0).add(V(0, -0.2, 0)), REST(0).add(V(0, 0.1, 0)), (t - 0.3) / 0.15); if (t >= 0.5) move(h, REST(0).add(V(0, 0.1, 0)), REST(0).add(V(dx * 0.34, 0.12, dz * 0.34)), (t - 0.5) / 0.13); if (t > 0.8) h.p.copy(REST(0)); }); ok(`trigger and flick: ${want}`, r.tricks.includes(want) && !r.bail, `${r.tricks}`); }
 r = real({ ...open, speed: 4 }, 1.5, (t, i) => { i.head.p.x = Math.min(0.2, t); }); ok('leaning right turns right', r.s.vel.z < -1.5, `vel ${r.s.vel.toArray().map(f)}`);
 r = real({ ...open, speed: 4 }, 1.3, (t, i) => { const a = Math.min(0.5, t * 2); i.hands[0].p.z = -0.3 - 0.19 * Math.sin(a); i.hands[1].p.z = -0.3 + 0.19 * Math.sin(a); }); ok('twisting the deck like handlebars turns it', Math.abs(r.s.vel.z) > 0.8, `vel ${r.s.vel.toArray().map(f)}`);
-r = real({ ...open, speed: 4 }, 1.6, (t, i) => { if (t > 0.3) for (const k of [0, 1]) i.hands[k].p.z = 0.12; }); ok('both hands back on the tail: manual', r.tricks.includes('Manual'), `${r.tricks}`);
+r = real({ ...open, speed: 4 }, 1.6, (t, i) => { if (t > 0.3) for (const k of [0, 1]) i.hands[k].p.z = 0.02; }); ok('both hands back on the tail: manual', r.tricks.includes('Manual'), `${r.tricks}`);
 r = real({ ...open, speed: 3 }, 1.7, (t, i, s) => { for (const k of [0, 1]) if (t < 0.5) move(i.hands[k], REST(k).add(V(0, 0.09, 0)), REST(k).add(V(0, -0.2, 0)), (t - 0.2) / 0.08); else { i.hands[k].p.copy(REST(k)); if (t < 1.0) i.hands[k].p.x += (k ? 1 : -1) * 0.5, i.hands[k].p.y += 0.3; } }); ok('hands off the board in the air', r.tricks.some(n => /No-hander|Superman/.test(n)), `${r.tricks}`);
 
 console.log('--- keys and touch');
 r = keys(open, 2); ok('stands still', r.s.speed < 0.05 && r.log.slice(10).every(l => l.on[0] && l.on[1]), `speed ${f(r.s.speed)}`);
-r = keys(open, 3.4, (t, d) => { d.drive = true; }); ok('hold forward to keep pushing', r.max('v') > 5 && r.max('v') < 9, `top ${f(r.max('v'))}`);
+r = keys(open, 3.4, (t, d) => { d.drive = true; }); ok('hold forward to keep pushing', r.max('v') > 5 && r.max('v') < 11.5, `top ${f(r.max('v'))}`);
 { let j = 0; for (let i = 2; i < r.log.length; i++) for (const k of [0, 1]) { const a = r.log[i].show[k].clone().sub(r.log[i].p), b = r.log[i - 1].show[k].clone().sub(r.log[i - 1].p); j = Math.max(j, a.distanceTo(b) * 72); } ok('hands move smoothly, no teleporting', j < 9, `fastest ${f(j)} m/s`); }
 r = keys(open, 1.7, (t, d, s, o) => o('a', () => d.pop(1))); ok('full pop', r.tricks.includes('Ollie') && r.top > 0.9 && r.top < 1.9, `height ${f(r.top)}`);
 r = keys(open, 1.4, (t, d, s, o) => o('a', () => d.pop(0.1))); ok('light pop', r.top > 0.3 && r.top < 0.9, `height ${f(r.top)}`);

@@ -1,9 +1,9 @@
 // The rider: a head, a body and two long arms. No legs, because the hands do the
 // standing. Posed every frame from the real head and hands.
 import * as THREE from '../vendor/three.module.min.js';
-import { merge, tint, box, rod, ball, words, INK } from './geo.js';
-import { bytes } from './scene.js';
-import { TUNE } from './skater.js';
+import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=3';
+import { bytes } from './scene.js?v=3';
+import { TUNE } from './skater.js?v=3';
 const V = THREE.Vector3, HIDDEN_FROM_SELF = 5, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const FUR = new THREE.Color('#37406b');
 

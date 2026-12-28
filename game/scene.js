@@ -1,9 +1,9 @@
 // The park at sunset. Light was ray-traced ahead of time (tools/art) and is only
 // looked up here, which is why it can look like this and still run in a headset.
 import * as THREE from '../vendor/three.module.min.js';
-import { AREA, RAILS, WALL } from './park.js';
-import { buildPark, buildOutside, PALMS, LAMPS, SUN_DIR } from './world.js';
-import { INK, merge, tint, box, rod, ball, words } from './geo.js';
+import { AREA, RAILS, WALL } from './park.js?v=3';
+import { buildPark, buildOutside, PALMS, LAMPS, SUN_DIR } from './world.js?v=3';
+import { INK, merge, tint, box, rod, ball, words } from './geo.js?v=3';
 export { INK };
 const V = THREE.Vector3, SUN = new V(...SUN_DIR);
 
@@ -20,8 +20,8 @@ function makeProbe(light, sun) {
 }
 
 // one material for everything baked: concrete, pool paint, tiles, stripes, sand
-function bakedMaterial(U, side = THREE.FrontSide) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, side, dithering: true });
+function bakedMaterial(U, lite) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, dithering: !lite });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aLit; attribute vec4 aInfo; varying vec4 vLit; varying vec4 vInfo; varying vec3 vW; varying vec3 vWN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit=aLit; vInfo=aInfo; vW=position; vWN=normal;');
@@ -48,9 +48,15 @@ function bakedMaterial(U, side = THREE.FrontSide) {
       vec2 lUv=vec2(vW.x/uArea.x*.5+.5,.5-vW.z/uArea.y*.5); vec4 lit=mix(vLit,vec4(texture2D(tLight,lUv).rgb,texture2D(tSun,lUv).r),vInfo.w); vec3 bakedE=pow(lit.rgb,vec3(2.2))*12.; float bakedSun=lit.a;
       { vec3 q=vW-uRider.xyz; float k=uRider.w*exp(-dot(q*vec3(1.,1.6,1.),q*vec3(1.,1.6,1.))*7.); bakedE*=1.-.62*k; }`);
     f = f.replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(rough,.06,1.);');
-    f = f.replace('#include <normal_fragment_maps>', `{ vec3 Nw=normalize(vWN), T=abs(Nw.y)>.6?vec3(1.,0.,0.):normalize(cross(vec3(0.,1.,0.),Nw)), B=abs(Nw.y)>.6?vec3(0.,0.,1.):cross(Nw,T); vec2 dn=texture2D(tConN,mUv*.31).xy*2.-1.; float far=1.-smoothstep(3.,16.,vViewPosition.z); normal=normalize(normal+(viewMatrix*vec4(T*dn.x+B*dn.y,0.)).xyz*bump*.34*far); }`);
+    if (!lite) f = f.replace('#include <normal_fragment_maps>', `{ vec3 Nw=normalize(vWN), T=abs(Nw.y)>.6?vec3(1.,0.,0.):normalize(cross(vec3(0.,1.,0.),Nw)), B=abs(Nw.y)>.6?vec3(0.,0.,1.):cross(Nw,T); vec2 dn=texture2D(tConN,mUv*.31).xy*2.-1.; float far=1.-smoothstep(3.,16.,vViewPosition.z); normal=normalize(normal+(viewMatrix*vec4(T*dn.x+B*dn.y,0.)).xyz*bump*.34*far); }`);
+    if (lite) { // headsets: the same light, worked out in a few lines instead of the full physical model
+      f = f.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>').replace('#include <lights_physical_fragment>', '').replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '');
+      f = f.replace('#include <lights_fragment_begin>', `{ const vec3 L=vec3(${SUN.toArray().map(v => v.toFixed(5)).join(',')}), S=vec3(13.,8.4,4.9); vec3 N=normalize(vWN), E=normalize(vW-cameraPosition), R=reflect(E,N); float sun=bakedSun*getShadowMask();
+        reflectedLight.directDiffuse=diffuseColor.rgb*(bakedE+S*max(dot(N,L),0.)*sun)*.3183; float fr=.03+.5*pow(1.-max(-dot(N,E),0.),4.)*(1.-rough*.6); vec3 e=pow(texture2D(tHaze,vec2(atan(R.z,R.x)/6.2831853+.5,.5)).rgb,vec3(2.2));
+        reflectedLight.directSpecular=fr*(e*1.6*clamp(dot(bakedE,vec3(.12,.2,.1)),0.,1.)+S*sun*pow(max(dot(R,L),0.),14.)*.35); }`);
+    } else {
     f = f.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=bakedSun;'));
-    f = f.replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'irradiance += bakedE;') + '\nradiance*=clamp(dot(bakedE,vec3(.12,.2,.1)),0.,1.);');
+    f = f.replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'irradiance += bakedE;') + '\nradiance*=clamp(dot(bakedE,vec3(.12,.2,.1)),0.,1.);'); }
     f = f.replace('#include <opaque_fragment>', `outgoingLight=min(outgoingLight,vec3(5.))+glow; if(kind>4.5&&kind<6.5){ float d=length(vW.xz-cameraPosition.xz); vec3 q=normalize(vW-cameraPosition); vec3 e=pow(texture2D(tHaze,vec2(atan(q.z,q.x)/6.2831853+.5,.5)).rgb,vec3(2.2)); outgoingLight=mix(outgoingLight,e/(1.-min(e,vec3(.9))),smoothstep(22.,105.,d)); }\n#include <opaque_fragment>`);
     s.fragmentShader = f;
   };
@@ -81,7 +87,7 @@ function duckGeometry() {
   return merge([ball(0.15, y, 0, 0, 0, 1, 0.8, 1.22, 26), ball(0.102, y, 0, 0.16, -0.1, 1, 1, 1, 24), tint(new THREE.ConeGeometry(0.065, 0.15, 14).rotateX(1.95).translate(0, 0.07, 0.19), y), ball(0.045, '#f0532d', 0, 0.143, -0.21, 1.25, 0.45, 1.35), ...wing]);
 }
 
-export async function buildScene(scene, renderer, { shadow = 1024 } = {}) {
+export async function buildScene(scene, renderer, { shadow = 1024, lite = false } = {}) {
   const [sky, light, sunMap, con, conN, litBin] = await Promise.all([load('sky.jpg', { minFilter: THREE.LinearFilter, generateMipmaps: false, wrapS: THREE.RepeatWrapping }), load('light.jpg', { minFilter: THREE.LinearFilter, generateMipmaps: false }), load('sun.jpg'), load('concrete.jpg', { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 }), load('concrete_n.jpg', { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 }), bytes('light.bin')]);
   // ---- sky, and reflections of it
   const skyMat = low => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { tSky: { value: sky } }, vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }', fragmentShader: `varying vec3 d; ${SKY} void main(){ vec3 q=normalize(d), c=skyAt(q); ${low ? 'c=min(mix(c,vec3(1.15,.86,.66),smoothstep(.0,-.12,q.y)),vec3(14.));' : ''} gl_FragColor=vec4(c,1.);\n${low ? '' : '#include <tonemapping_fragment>\n#include <colorspace_fragment>'}\n}` });
@@ -90,7 +96,7 @@ export async function buildScene(scene, renderer, { shadow = 1024 } = {}) {
   // ---- the sun: baked for the park, live only for the rider's own shadow
   const sun = new THREE.DirectionalLight(); sun.color.setRGB(13, 8.4, 4.9); sun.castShadow = true; sun.shadow.mapSize.set(shadow, shadow); Object.assign(sun.shadow.camera, { left: -1.7, right: 1.7, top: 1.7, bottom: -1.7, near: 1, far: 34 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.012; sun.shadow.radius = 3; scene.add(sun, sun.target);
   const U = { tLight: { value: light }, tSun: { value: sunMap }, tCon: { value: con }, tConN: { value: conN }, tSky: { value: sky }, tHaze: { value: horizon(sky) }, uRider: { value: new THREE.Vector4(0, -9, 0, 1) }, uArea: { value: new THREE.Vector2(AREA.x, AREA.z) } };
-  const mat = bakedMaterial(U), lit = new Uint8Array(litBin); let at = 0;
+  const mat = bakedMaterial(U, lite), lit = new Uint8Array(litBin); let at = 0;
   for (const m of [buildPark(), buildOutside()]) { const a = new Uint8Array(m.count * 4); for (let i = 0; i < m.count; i++) if (!m.plan[i]) { a.set(lit.subarray(at, at + 4), i * 4); at += 4; } const o = new THREE.Mesh(geometry(m, a), mat); o.receiveShadow = true; scene.add(o); }
   if (at !== lit.length) console.warn('baked light is out of date: run tools/art/bake.mjs');
   // ---- steel

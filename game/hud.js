@@ -1,7 +1,7 @@
 // Words inside the world: the pool scoreboard on the wall, and the line of text
 // that floats ahead of you in the headset.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK } from './geo.js';
+import { INK } from './geo.js?v=3';
 const DISPLAY = '"Shrikhand", "Cooper Black", serif', BODY = '"Outfit", "Avenir Next", sans-serif';
 const tex = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return { c, g: c.getContext('2d'), t }; };
 
@@ -9,11 +9,12 @@ export class Hud {
   constructor(scene, at) {
     const s = this.sb = tex(1200, 400), m = new THREE.Mesh(new THREE.PlaneGeometry(at.w, at.h), new THREE.MeshBasicMaterial({ map: s.t, fog: false })); m.material.color.setScalar(1.7); const G = new THREE.Group(); G.position.set(at.x, at.y, at.z); G.rotation.y = at.turn || 0; G.add(m); scene.add(G);
     const f = new THREE.Mesh(new THREE.BoxGeometry(at.w + 0.24, at.h + 0.24, 0.12), new THREE.MeshStandardMaterial({ color: INK.white, roughness: 0.5 })); f.position.z = -0.07; G.add(f); for (const x of [-at.w * 0.36, at.w * 0.36]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 0.1), f.material); p.position.set(x, -at.h / 2 - 0.8, -0.07); G.add(p); }
-    const p = this.pop = tex(1024, 512); this.float = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.95), new THREE.MeshBasicMaterial({ map: p.t, transparent: true, depthTest: false, depthWrite: false, fog: false })); this.float.renderOrder = 20; this.float.visible = false;
+    const p = this.pop = tex(1024, 512); p.t.generateMipmaps = false; p.t.minFilter = THREE.LinearFilter; this.float = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.95), new THREE.MeshBasicMaterial({ map: p.t, transparent: true, depthTest: false, depthWrite: false, fog: false })); this.float.renderOrder = 20; this.float.visible = false;
     this.last = ''; this.fade = 0; this.tip = '';
   }
-  board(s, best, found = 0) {
-    const key = [s.score, best, found, s.combo.names.length, Math.round(s.combo.pts / 10)].join(); if (key === this.last) return; this.last = key;
+  board(s, best, found = 0, dt = 0.016) {
+    this.wait = (this.wait || 0) - dt; if (this.wait > 0) return;      // painting this every frame would make a headset stutter
+    const key = [s.score, best, found, s.combo.names.length, Math.round(s.combo.pts / 10)].join(); if (key === this.last) return; this.last = key; this.wait = 0.35;
     const { c, g, t } = this.sb; g.fillStyle = INK.night; g.fillRect(0, 0, c.width, c.height);
     g.fillStyle = INK.cream; g.font = `62px ${DISPLAY}`; g.textAlign = 'left'; g.fillText('Handplant', 40, 82);
     g.textAlign = 'right'; g.fillStyle = INK.mustard; g.font = `600 40px ${BODY}`; g.fillText(`${found} of 80 tricks`, 1160, 76);
