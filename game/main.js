@@ -1,18 +1,18 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=5';
-import { INK } from './geo.js?v=5';
-import { Skater } from './skater.js?v=5';
-import { Driver } from './driver.js?v=5';
-import { Avatar } from './avatar.js?v=5';
-import { Hud } from './hud.js?v=5';
-import { Post } from './post.js?v=5';
-import { Sound } from './audio.js?v=5';
-import { Demo } from './demo.js?v=5';
-import { Burn } from './burn.js?v=5';
-import { SELF } from './avatar.js?v=5';
-import { SPAWN } from './park.js?v=5';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=5';
+import { buildScene } from './scene.js?v=6';
+import { INK } from './geo.js?v=6';
+import { Skater } from './skater.js?v=6';
+import { Driver } from './driver.js?v=6';
+import { Avatar } from './avatar.js?v=6';
+import { Hud } from './hud.js?v=6';
+import { Post } from './post.js?v=6';
+import { Sound } from './audio.js?v=6';
+import { Demo } from './demo.js?v=6';
+import { Burn } from './burn.js?v=6';
+import { SELF } from './avatar.js?v=6';
+import { SPAWN } from './park.js?v=6';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=6';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -31,7 +31,7 @@ hud.float.position.z = -2.2; const talk = new THREE.Group(); talk.add(hud.float)
 const vignette = new THREE.Mesh(new THREE.RingGeometry(0.1, 1.6, 48), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 p;uniform float k;void main(){float r=length(p);gl_FragColor=vec4(.05,.04,.10,smoothstep(.36-.1*k,.54-.1*k,r)*k);}' }));
 vignette.position.z = -0.3; vignette.renderOrder = 30; vignette.visible = false; eye.add(vignette);
 
-const burn = new Burn(scene, park.fire, headset || coarse);
+const burn = new Burn(scene, headset || coarse);
 
 const tmp = new THREE.Vector3(), look = new THREE.Vector3(), headFwd = new THREE.Vector3();
 let mode = 'menu', best = +store.get('best') || 0, sound = null, muted = store.get('mute') === '1', startT = 0;
