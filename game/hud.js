@@ -1,7 +1,7 @@
 // Words inside the world: the pool scoreboard on the wall, and the line of text
 // that floats ahead of you in the headset.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK } from './geo.js?v=4';
+import { INK } from './geo.js?v=5';
 const DISPLAY = '"Shrikhand", "Cooper Black", serif', BODY = '"Outfit", "Avenir Next", sans-serif';
 const tex = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return { c, g: c.getContext('2d'), t }; };
 

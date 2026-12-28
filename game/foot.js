@@ -2,7 +2,7 @@
 // it sticks to, and your body goes the other way. Let go while moving and you fly.
 // The same body also walks, jumps and climbs from plain key or thumb wishes.
 import { Vector3, Quaternion } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal } from './park.js?v=4';
+import { sdf, handSdf, normal } from './park.js?v=5';
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2 } = Math, clamp = (v, a, b) => max(a, min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const WALK = { gravity: 8.8, hand: 0.07, reach: 1.1, boost: 1.25, top: 7.8, eye: 0.8, run: 5.6, jump: 4.9, climb: 3.1 };
 const BODY = [[0, 0.16], [-0.3, 0.17]];      // head, and the belly under it: [height from the eyes, radius]
@@ -31,7 +31,10 @@ export class Foot {
     let n = 0; M.set(0, 0, 0);
     s.hands.forEach((h, i) => {
       const cur = C[i]; h.off = false; if (!h.valid || h.carry) { h.touch = false; h.lock = null; return; } s.toWorld(h.local, cur); D2.subVectors(cur, H); if (D2.length() > WALK.reach) cur.copy(H).addScaledVector(D2, WALK.reach / D2.length()); if (h.pos.distanceTo(cur) > 1.3) h.pos.copy(cur);
-      if (!h.grip) h.lock = null; else if (!h.lock) { const d = handSdf(cur.x, cur.y, cur.z) - WALK.hand; if (d < 0.13) { normal(handSdf, cur, N); h.lock = cur.clone().addScaledVector(N, -d); h.n.copy(N); if (!h.touch) s.emit('slap', { hand: h, power: 0.7 }); h.pos.copy(h.lock); h.touch = true; } }
+      // a fresh squeeze sticks the hand; keeping the button held afterwards never glues you down again
+      const fresh = h.grip && !h.held; h.held = h.grip; if (!h.grip) h.lock = null; else if (!h.lock && fresh) h.want = 0.35; h.want = h.grip ? (h.want || 0) - dt : 0;
+      if (h.lock && h.n.y > 0.7 && D.subVectors(cur, h.lock).dot(h.n) > 0.13) { h.lock = null; h.touch = false; }      // lift it off the floor and it comes free
+      if (h.grip && !h.lock && h.want > 0) { const d = handSdf(cur.x, cur.y, cur.z) - WALK.hand; if (d < 0.13) { normal(handSdf, cur, N); h.lock = cur.clone().addScaledVector(N, -d); h.n.copy(N); if (!h.touch) s.emit('slap', { hand: h, power: 0.7 }); h.pos.copy(h.lock); h.touch = true; } }
       if (h.lock) { M.add(D.subVectors(h.lock, cur)); n++; h.off = true; return; }
       const met = this.reach(h.pos, cur, P), near = h.touch && handSdf(cur.x, cur.y, cur.z) - WALK.hand < 0.014 && s.toWorldDir(h.vel, W).dot(h.n) < 0.25;
       if ((met || near) && !(this.free > 0)) { if (!h.touch) { h.n.copy(N); s.toWorldDir(h.vel, W).add(v); s.emit('slap', { hand: h, power: clamp(-W.dot(N) / 4, 0.06, 1) }); h.pos.copy(P); } M.add(D.subVectors(h.touch ? h.pos : P, cur)); n++; h.off = true; h.touch = true; } else h.touch = false;

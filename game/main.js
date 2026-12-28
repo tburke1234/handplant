@@ -1,16 +1,18 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=4';
-import { INK } from './geo.js?v=4';
-import { Skater } from './skater.js?v=4';
-import { Driver } from './driver.js?v=4';
-import { Avatar } from './avatar.js?v=4';
-import { Hud } from './hud.js?v=4';
-import { Post } from './post.js?v=4';
-import { Sound } from './audio.js?v=4';
-import { Demo } from './demo.js?v=4';
-import { SPAWN } from './park.js?v=4';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=4';
+import { buildScene } from './scene.js?v=5';
+import { INK } from './geo.js?v=5';
+import { Skater } from './skater.js?v=5';
+import { Driver } from './driver.js?v=5';
+import { Avatar } from './avatar.js?v=5';
+import { Hud } from './hud.js?v=5';
+import { Post } from './post.js?v=5';
+import { Sound } from './audio.js?v=5';
+import { Demo } from './demo.js?v=5';
+import { Burn } from './burn.js?v=5';
+import { SELF } from './avatar.js?v=5';
+import { SPAWN } from './park.js?v=5';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=5';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -20,7 +22,7 @@ const damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt)), clamp = (v,
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.54; renderer.shadowMap.enabled = true; renderer.shadowMap.type = headset ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor');
 const scene = new THREE.Scene(), post = new Post(renderer); post.on = !headset && renderer.extensions.has('EXT_color_buffer_float') || !headset && renderer.extensions.has('EXT_color_buffer_half_float');
-const [park, avatar] = await Promise.all([buildScene(scene, renderer, { shadow: headset ? 512 : coarse ? 768 : 1024, lite: headset }), Avatar.load(scene, { shells: headset ? 7 : coarse ? 8 : 12 })]);
+const [park, avatar] = await Promise.all([buildScene(scene, renderer, { shadow: headset ? 512 : coarse ? 768 : 1024, lite: headset }), Avatar.load(scene)]);
 const rig = new THREE.Group(), eye = new THREE.PerspectiveCamera(82, 1, 0.04, 700), cam = new THREE.PerspectiveCamera(54, 1, 0.05, 700); rig.add(eye); scene.add(rig); Avatar.seeAll(cam);
 const skater = new Skater(), driver = new Driver(skater), hud = new Hud(scene, park.board), ducks = park.ducks(skater.ducks.length), demo = new Demo(skater, driver);
 hud.float.position.z = -2.2; const talk = new THREE.Group(); talk.add(hud.float); rig.add(talk);
@@ -29,13 +31,7 @@ hud.float.position.z = -2.2; const talk = new THREE.Group(); talk.add(hud.float)
 const vignette = new THREE.Mesh(new THREE.RingGeometry(0.1, 1.6, 48), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 p;uniform float k;void main(){float r=length(p);gl_FragColor=vec4(.05,.04,.10,smoothstep(.36-.1*k,.54-.1*k,r)*k);}' }));
 vignette.position.z = -0.3; vignette.renderOrder = 30; vignette.visible = false; eye.add(vignette);
 
-// grind sparks and landing dust
-const SP = 140, spark = { p: new Float32Array(SP * 3).fill(-99), c: new Float32Array(SP * 3), v: Array.from({ length: SP }, () => new THREE.Vector3()), life: new Float32Array(SP), i: 0 }, sparkGeo = new THREE.BufferGeometry(); sparkGeo.setAttribute('position', new THREE.BufferAttribute(spark.p, 3)); sparkGeo.setAttribute('color', new THREE.BufferAttribute(spark.c, 3));
-const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ vertexColors: true, size: 0.03, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sparks.frustumCulled = false; scene.add(sparks);
-function doSparks(dt) {
-  if (skater.grind && !skater.grind.stall) for (let k = 0; k < 3; k++) { const i = spark.i++ % SP; skater.pos.toArray(spark.p, i * 3); spark.p[i * 3 + 1] -= 0.1; spark.v[i].copy(skater.vel).multiplyScalar(0.4).add(tmp.set(Math.random() - 0.5, Math.random() * 1.3, Math.random() - 0.5).multiplyScalar(1.7)); spark.life[i] = 0.3 + Math.random() * 0.3; }
-  for (let i = 0; i < SP; i++) if (spark.life[i] > 0) { const l = spark.life[i] -= dt; spark.v[i].y -= 8 * dt; for (let a = 0; a < 3; a++) spark.p[i * 3 + a] += spark.v[i].getComponent(a) * dt; const h = Math.max(0, l) * 9; spark.c.set([h * 2.6, h * 1.3, h * 0.35], i * 3); if (l <= 0) spark.p[i * 3 + 1] = -99; } sparkGeo.attributes.position.needsUpdate = sparkGeo.attributes.color.needsUpdate = true;
-}
+const burn = new Burn(scene, park.fire, headset || coarse);
 
 const tmp = new THREE.Vector3(), look = new THREE.Vector3(), headFwd = new THREE.Vector3();
 let mode = 'menu', best = +store.get('best') || 0, sound = null, muted = store.get('mute') === '1', startT = 0;
@@ -92,7 +88,7 @@ function readHeadset(frame, dt) {
     if (src.hand) { // bare hands: pinch = trigger, curled fingers = grip
       h.q.multiply(palmTurn[i]); const at = n => { const j = src.hand.get(n), r = j && frame.getJointPose(j, space); return r?.transform.position; }, d = (a, b) => a && b ? Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) : 1;
       h.trigger = d(at('thumb-tip'), at('index-finger-tip')) < 0.022; h.grip = d(at('ring-finger-tip'), at('wrist')) < 0.09; h.stick = [0, 0]; h.low = h.high = h.click = false;
-    } else { const g = src.gamepad, b = g?.buttons || []; h.trigger = (b[0]?.value || 0) > 0.5; h.grip = (b[1]?.value || 0) > 0.5; const a = g?.axes || []; h.stick = a.length > 3 ? [a[2], a[3]] : [a[0] || 0, a[1] || 0]; h.low = !!b[4]?.pressed; h.high = !!b[5]?.pressed; h.click = !!b[3]?.pressed; }
+    } else { const g = src.gamepad, b = g?.buttons || []; h.trigger = (b[0]?.value || 0) > 0.5; h.grip = (b[1]?.value || 0) > (h.grip ? 0.45 : 0.8); const a = g?.axes || []; h.stick = a.length > 3 ? [a[2], a[3]] : [a[0] || 0, a[1] || 0]; h.low = !!b[4]?.pressed; h.high = !!b[5]?.pressed; h.click = !!b[3]?.pressed; }
   }
   const press = (k, on) => { const was = xr.btn[k]; xr.btn[k] = on; return on && !was; }, [L, R] = xr.hands;
   xr.settle += dt; if (xr.settle > 0.4 && !xr.ready) { xr.ready = true; stand(true); }
@@ -100,9 +96,9 @@ function readHeadset(frame, dt) {
   // put the headset on late, or sat down? take the new height once it has held still
   xr.tall = Math.abs(xr.head.p.y - skater.eyeY) > 0.32 ? xr.tall + dt : 0; if (xr.tall > 2.5) { xr.tall = 0; stand(false); }
   // left stick: steer and manual on the ground, flips in the air. Right stick: turn your view
-  const w = xr.wish, [lx, ly] = L.stick, big = Math.hypot(lx, ly); w.flip = null; w.board = board; w.pop = jump && skater.supported ? 0.8 : 0; w.steer = skater.supported && Math.abs(lx) > 0.2 ? lx : 0; w.aim = [0, skater.supported && Math.abs(ly) > 0.5 ? -ly : 0];
+  const w = xr.wish, [lx, ly] = L.stick, big = Math.hypot(lx, ly); w.flip = null; w.board = board; w.pop = jump && skater.supported ? 0.8 : 0; w.steer = skater.supported ? lx : 0; w.aim = [0, skater.supported && Math.abs(ly) > 0.5 ? -ly : 0];
   if (skater.supported) xr.flipArmed = big < 0.4; else if (big < 0.35) xr.flipArmed = true; else if (big > 0.75 && xr.flipArmed) { xr.flipArmed = false; w.flip = flipFor(lx, -ly); }
-  const x = R.stick[0]; if (Math.abs(x) > 0.7 && xr.turnArmed) { xr.turnArmed = false; skater.turn(-Math.sign(x) * Math.PI / 6); } else if (Math.abs(x) < 0.3) xr.turnArmed = true;
+  const x = R.stick[0], q = clamp((Math.abs(x) - 0.18) / 0.82, 0, 1), goal = -Math.sign(x) * q * q * 2.3; xr.turnV = damp(xr.turnV || 0, goal, goal ? 9 : 14, dt); if (Math.abs(xr.turnV) > 0.01) skater.turn(xr.turnV * dt);
   return xr;
 }
 function stand(face) { skater.calibrate(xr.head.p); if (face) { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(xr.head.q); skater.roomYaw = Math.atan2(-f.x, -f.z); skater.yaw = SPAWN.yaw - skater.roomYaw; } skater.placeRig(); }
@@ -157,7 +153,7 @@ function readKeys(dt) {
 const stick = { id: null, x: 0, y: 0 }, pad = { id: null };
 $('stick').addEventListener('pointerdown', e => { e.preventDefault(); $('stick').setPointerCapture(e.pointerId); stick.id = e.pointerId; moveStick(e); });
 const moveStick = e => { const r = $('stick').getBoundingClientRect(), R = r.width * 0.34; let x = (e.clientX - r.left - r.width / 2) / R, y = -(e.clientY - r.top - r.height / 2) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; $('nub').style.transform = `translate(${x * R}px,${-y * R}px)`; readStick(); };
-const readStick = () => { driver.steer = Math.abs(stick.x) > 0.22 ? clamp((Math.abs(stick.x) - 0.22) / 0.6, 0, 1) * Math.sign(stick.x) : 0; driver.drive = stick.y > 0.35; driver.brake = stick.y < -0.55; driver.move = [stick.x, stick.y]; };
+const readStick = () => { { const k = clamp((Math.abs(stick.x) - 0.16) / 0.76, 0, 1); driver.steer = k * k * (1.7 - 0.7 * k) * Math.sign(stick.x); } driver.drive = stick.y > 0.35; driver.brake = stick.y < -0.55; driver.move = [stick.x, stick.y]; };
 $('stick').addEventListener('pointermove', e => { if (e.pointerId === stick.id) moveStick(e); }); for (const k of ['pointerup', 'pointercancel']) $('stick').addEventListener(k, e => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; $('nub').style.transform = ''; readStick(); } });
 const jump = $('jump'); jump.addEventListener('pointerdown', e => { e.preventDefault(); jump.setPointerCapture(e.pointerId); Object.assign(pad, { id: e.pointerId, x: e.clientX, y: e.clientY, used: false }); jump.classList.add('on'); if (skater.off || skater.supported) act.pop(true); });
 jump.addEventListener('pointermove', e => { if (e.pointerId !== pad.id) return; const x = e.clientX - pad.x, y = pad.y - e.clientY; if (Math.hypot(x, y) > 26) { const l = Math.hypot(x, y); driver.aim = [x / l, y / l]; if (!skater.supported) { driver.flick(flipFor(x, y)); pad.used = true; } pad.x = e.clientX; pad.y = e.clientY; } });
@@ -168,7 +164,7 @@ $('play').onclick = () => { wake(); setMode('play'); if (!coarse) lock(); }; $('
 document.addEventListener('visibilitychange', () => { if (sound) document.hidden && mode !== 'xr' ? sound.c.suspend() : mode !== 'menu' && sound.c.resume(); });
 
 function setMode(m) {
-  mode = m; avatar.own = m === 'menu' ? 0 : 1; if (m !== 'play' && document.pointerLockElement) document.exitPointerLock(); document.body.dataset.mode = m; keys.clear(); flick = null; driver.clear(); openBook(false); skater.tilt = m === 'xr' ? 0.25 : 0.22;
+  mode = m; avatar.own = m === 'menu' ? 0 : 1; SELF.uOwn.value = m === 'xr' ? 0.2 : m === 'play' ? 0.2 : 0; if (m !== 'play' && document.pointerLockElement) document.exitPointerLock(); document.body.dataset.mode = m; keys.clear(); flick = null; driver.clear(); openBook(false); skater.tilt = m === 'xr' ? 0.25 : 0.22;
   if (m === 'menu') { skater.back = 0; demo.i = -1; demo.next(); if (sound) sound.c.suspend(); } else { skater.score = 0; skater.autoTurn = m === 'play'; skater.back = m === 'play' ? 0.5 : 0; skater.reset(); if (m === 'play') { driver.input.head.p.set(0, 1.5, 0); skater.calibrate(driver.input.head.p); } freshDucks(); step = 0; pushes = 0; turnT = 0; }
   const inXR = m === 'xr'; vignette.visible = inXR; hud.float.visible = inXR; camFresh = true; cam.clearViewOffset(); size();
 }
@@ -177,7 +173,7 @@ let camFresh = true, kick = 0;
 // your own eyes, wherever you are
 function eyeCam(dt) {
   if (!driver.mouse) { drag.yaw *= drag.id == null || skater.off ? Math.exp(-dt * 4) : 1; driver.lookTo = [driver.pitch, drag.yaw]; }
-  const h = driver.input.head, tall = innerWidth < innerHeight, v = Math.min(skater.off ? 0 : skater.speed, 11); kick *= Math.exp(-dt * 7); eye.position.copy(h.p); eye.position.y -= kick * 0.045; eye.quaternion.slerp(Q1.copy(h.q), camFresh || driver.mouse ? 1 : 1 - Math.exp(-dt * 30)); if (kick > 0.01) eye.rotateZ(Math.sin(clock * 55) * kick * 0.012);
+  SELF.uOwn.value = damp(SELF.uOwn.value, skater.slide ? 0.4 : 0.2, 14, dt); const h = driver.input.head, tall = innerWidth < innerHeight, v = Math.min(skater.off ? 0 : skater.speed, 11); kick *= Math.exp(-dt * 7); eye.position.copy(h.p); eye.position.y -= kick * 0.045; eye.quaternion.slerp(Q1.copy(h.q), camFresh || driver.mouse ? 1 : 1 - Math.exp(-dt * 30)); if (kick > 0.01) eye.rotateZ(Math.sin(clock * 55) * kick * 0.012);
   const f = (tall ? 90 : 80) + v * 0.7; eye.fov = camFresh ? f : damp(eye.fov, f, 4, dt); eye.updateProjectionMatrix(); camFresh = false;
 }
 function demoCam(dt) {
@@ -188,18 +184,18 @@ function demoCam(dt) {
 let ratio = Math.min(devicePixelRatio, coarse ? 1.5 : 2), slowT = 0, frameMs = 14;
 function size() { const w = innerWidth, h = innerHeight; if (renderer.xr.isPresenting) return; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); post.size(w, h, ratio); for (const c of [cam, eye]) { c.aspect = w / h; c.updateProjectionMatrix(); } } addEventListener('resize', size); size();
 // slow graphics chip? trade sharpness first, then glow, so it stays smooth
-function pace(ms, dt) { if (mode === 'xr') { frameMs = frameMs * 0.97 + Math.min(ms, 60) * 0.03; slowT = frameMs > 16.5 ? slowT + dt : 0; if (slowT > 2 && avatar.shells !== 5) { avatar.shells = 5; avatar.setShells(5); } return; } if (still || mode === 'xr' || document.hidden) return; frameMs = frameMs * 0.94 + Math.min(ms, 100) * 0.06; slowT = frameMs > 21 ? slowT + dt : 0; if (slowT > 1.6) { slowT = -1; if (ratio > 1) ratio = Math.max(1, ratio * 0.75); else if (post.on) post.on = false; else if (ratio > 0.6) ratio *= 0.8; size(); } }
+function pace(ms, dt) { if (mode === 'xr' || still || mode === 'xr' || document.hidden) return; frameMs = frameMs * 0.94 + Math.min(ms, 100) * 0.06; slowT = frameMs > 21 ? slowT + dt : 0; if (slowT > 1.6) { slowT = -1; if (ratio > 1) ratio = Math.max(1, ratio * 0.75); else if (post.on) post.on = false; else if (ratio > 0.6) ratio *= 0.8; size(); } }
 
 let clock = 0;
 export function tick(dt, frame) {
   clock += dt;
   if (mode === 'menu') demo.update(dt); else if (mode === 'play') { readKeys(dt); skater.update(dt, driver.update(dt)); } else { const input = readHeadset(frame, dt); if (input) skater.update(dt, input); }
   const events = skater.events.splice(0); handle(events); if (mode !== 'menu') learn(events, dt); if (skater.best > best) { best = skater.best; store.set('best', best); }
-  avatar.update(skater, dt, park.follow(skater.pos, dt)); doSparks(dt); hud.board(skater, best, found.size, dt); hud.setTip(mode === 'xr' ? lesson() : ''); hud.tick(dt);
+  avatar.update(skater, dt, park.follow(skater.pos, dt)); for (const e of events) burn.event(e, skater); burn.update(skater, dt); hud.board(skater, best, found.size, dt); hud.setTip(mode === 'xr' ? lesson() : ''); hud.tick(dt);
   skater.ducks.forEach((k, i) => { const m = ducks[i]; m.position.copy(k.pos); if (!k.hit) { m.position.y += Math.sin(clock * 2 + i) * 0.035; m.rotation.set(0, clock * 0.7 + i, 0); } else { m.rotation.x += dt * k.vel.length() * 1.5; m.rotation.y += dt * 2; } });
   rig.position.copy(skater.rig); rig.rotation.y = skater.yaw;
   if (mode === 'xr') {
-    headFwd.set(0, 0, -1).applyQuaternion(xr.head.q); const a = Math.atan2(-headFwd.x, -headFwd.z), d = Math.atan2(Math.sin(a - talk.rotation.y), Math.cos(a - talk.rotation.y)); talk.rotation.y += d * Math.min(1, dt * 3); talk.position.set(xr.head.p.x, xr.head.p.y - 0.12, xr.head.p.z); vignette.material.uniforms.k.value = damp(vignette.material.uniforms.k.value, Math.max(clamp((skater.speed - 3) / 5, 0, 1) * 0.8, skater.tumble > 0 ? 1 : 0), 4, dt);
+    headFwd.set(0, 0, -1).applyQuaternion(xr.head.q); const a = Math.atan2(-headFwd.x, -headFwd.z), d = Math.atan2(Math.sin(a - talk.rotation.y), Math.cos(a - talk.rotation.y)); talk.rotation.y += d * Math.min(1, dt * 3); talk.position.set(xr.head.p.x, xr.head.p.y - 0.12, xr.head.p.z); vignette.material.uniforms.k.value = damp(vignette.material.uniforms.k.value, Math.max(clamp((skater.speed - 3) / 5, 0, 1) * 0.8, clamp((Math.abs(xr.turnV || 0) + Math.abs(skater.turnV || 0) - 0.5) / 1.6, 0, 1) * 0.7, skater.tumble > 0 ? 1 : 0), 4, dt);
   } else {
     if (mode === 'menu') demoCam(dt); else eyeCam(dt);
     if (mode === 'play') { const c = skater.combo, t = lesson(); text('score', skater.score.toLocaleString('en')); text('duckn', `${skater.duckCount} of ${skater.ducks.length} ducks`); text('found', `${found.size} of ${TOTAL} tricks`); text('combo', c.open ? `${Math.round(c.pts)} × ${Math.min(12, c.names.length)}` : ''); text('tip', t || (!coarse && !locked() && document.pointerLockElement !== undefined && step < 1 ? 'Click to use your hands' : '')); text('offb', skater.off ? 'Get on' : 'Get off'); if (document.body.dataset.foot !== String(skater.off)) document.body.dataset.foot = skater.off; }
@@ -211,7 +207,7 @@ export const activeCamera = () => mode === 'menu' ? cam : eye;
 export function draw() { const c = activeCamera(); if (renderer.xr.isPresenting) { renderer.render(scene, eye); return; }      // three.js has already picked the headset's own screen: never switch away from it here
   post.render(scene, c); }
 let last = 0; const loop = (t, frame) => { const ms = last ? t - last : 16.7, dt = Math.min(0.05, ms / 1000); last = t; if (dt <= 0) return; tick(dt, frame); draw(); pace(ms, dt); };
-export const game = { THREE, scene, renderer, rig, eye, cam, skater, driver, demo, avatar, hud, park, post, tick, draw, setMode, Avatar, xr, vignette, act, found, get mode() { return mode; }, get sound() { return sound; } };
+export const game = { THREE, scene, renderer, rig, eye, cam, skater, driver, demo, avatar, hud, park, burn, post, tick, draw, setMode, Avatar, xr, vignette, act, found, get mode() { return mode; }, get sound() { return sound; } };
 
 // ---------------------------------------------------------------- start
 Promise.all(['40px Shrikhand', '600 40px Outfit'].map(f => document.fonts?.load(f))).then(() => { hud.last = ''; hud.paint(); park.lettering(); avatar.board.repaint(); }).catch(() => {});

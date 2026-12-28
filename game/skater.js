@@ -3,9 +3,9 @@
 // It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
 // so a headset, a phone and the demo rider all ride the same board.
 import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=4';
-import { Loose } from './loose.js?v=4'; import { Foot, WALK } from './foot.js?v=4';
-import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=4';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=5';
+import { Loose } from './loose.js?v=5'; import { Foot, WALK } from './foot.js?v=5';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=5';
 
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -47,7 +47,7 @@ export class Skater {
       steer: 0, twist: null, roomYaw: 0, weight: 0, slide: 0, slideT: 0, pivot: 0, wallT: 0, offT: 0, oneT: 0, tuck: 0, vert: false, didPop: false, popName: 'Ollie', airTricks: 0, dip: 0, dipV: 0, vYaw: 0, vPitch: 0, vRoll: 0, vLift: 0, vSlide: 0, wish: {} });
     this.off = false; this.tumble = 0; this.recall = null; this.carry = null; this.scrape = 0; this.wobble = 0; this.ease.set(0, 0, 0); Object.assign(this.tilt3, { p: 0, r: 0, vp: 0, vr: 0, tp: 0, tr: 0 });
     this.combo = { names: [], pts: 0, live: 0, open: false };
-    for (const h of this.hands) Object.assign(h, { lock: null, carry: false, q0: null, touch: false, planted: false, plant: 0, holding: null, on: false, mix: 1, onT: 0 });
+    for (const h of this.hands) Object.assign(h, { hold: null, held: false, want: 0, lock: null, carry: false, q0: null, touch: false, planted: false, plant: 0, holding: null, on: false, mix: 1, onT: 0 });
     this.fresh = true; this.placeRig(); this.pose(0);
   }
   // stand (or sit) how you like, then call this: your eyes become rider height
@@ -59,7 +59,9 @@ export class Skater {
   toWorld(v, out) { return this.toWorldDir(v, out).add(this.rig); }
   toLocal(v, out) { D2.copy(v).sub(this.rig); return this.toRoomDir(D2, out); }
   // a turn of your view takes the board with you
-  turn(a) { this.yaw = wrap(this.yaw + a); if (!this.autoTurn && this.grounded) { this.dir.applyAxisAngle(this.ground, a); this.vel.applyAxisAngle(this.ground, a); this.flat.applyAxisAngle(UP, a); } this.placeRig(); }
+  turn(a) { if (this.off) { // round your own head, and what your hands hold comes too
+      this.yaw = wrap(this.yaw + a); for (const h of this.hands) for (const p of [h.pos, h.lock]) if (p) p.sub(this.headW).applyAxisAngle(UP, a).add(this.headW); this.toWorldDir(this.lastHead || D.set(0, 0, 0), D); this.rig.copy(this.headW).sub(D); return; }
+    this.yaw = wrap(this.yaw + a); this.turned = (this.turned || 0) + a; if (!this.autoTurn && this.grounded) { this.dir.applyAxisAngle(this.ground, a); this.vel.applyAxisAngle(this.ground, a); this.flat.applyAxisAngle(UP, a); } this.placeRig(); }
   get deckY() { return this.eyeY - TUNE.eye + TUNE.deck; }
   // where a palm rests on the deck, in the player's own room space
   deckRoom(f, u, out) { const q = this.flat; D2.set(q.x * f - q.z * u, 0, q.z * f + q.x * u); this.toRoomDir(D2, out); out.x += this.feet.x; out.z += this.feet.z; out.y = this.deckY + 0.02; return out; }
@@ -191,14 +193,21 @@ export class Skater {
   steering(dt) {
     const w = this.wish, [a, b] = this.hands; let s = clamp(w.steer || 0, -1, 1), brake = !!w.brake;
     if (!this.autoTurn) {
-      const l = this.leanSide, t3 = this.tilt3; s += sign(l) * clamp((abs(l) - 0.07) / 0.18, 0, 1) - sign(t3.r) * clamp((abs(t3.r) - 0.05) / 0.26, 0, 1);
+      // leaning and tilting steer only while both hands are on the board: reaching down to push is not a turn
+      const l = this.leanSide, t3 = this.tilt3, both = a.on && b.on ? min(a.onT, b.onT) : 0, still = clamp((both - 0.12) / 0.25, 0, 1) * clamp((this.speed - 0.4) / 1.2, 0, 1), ease = (x, from, to) => { const k = clamp((abs(x) - from) / (to - from), 0, 1); return sign(x) * k * k * (2 - k); };
+      s = ease(s, 0.12, 1) + (ease(l, 0.09, 0.25) - ease(t3.r, 0.15, 0.46)) * still;
       // your hands are glued on: turn them and the board turns with them, exactly as much
       if (a.on && b.on && hypot(b.local.x - a.local.x, b.local.z - a.local.z) > 0.1) {
-        const t = atan2(b.local.z - a.local.z, b.local.x - a.local.x), d = this.twist == null ? 0 : wrap(t - this.twist); this.twist = t;
-        if (abs(d) < 0.6 && !this.grind && min(a.onT, b.onT) > 0.05) { this.dir.applyAxisAngle(this.grounded ? this.ground : UP, -d); this.roomYaw = wrap(this.roomYaw - d); if (!this.grounded) this.spin -= d; }
-      } else this.twist = null;
+        const t = atan2(b.local.z - a.local.z, b.local.x - a.local.x); let d = this.twist == null ? 0 : wrap(t - this.twist); this.twist = t; if (abs(d) > 0.6 || min(a.onT, b.onT) < 0.08) d = 0;
+        // small shakes of the hand are held back, real turns come through smoothly
+        this.twistOwed = clamp((this.twistOwed || 0) + d, -1.5, 1.5); const o = this.twistOwed; d = sign(o) * max(0, abs(o) - 0.018) * (1 - exp(-dt * 16)); d = clamp(d, -4.5 * dt, 4.5 * dt); this.twistOwed -= d;
+        if (!this.grind && d) { this.dir.applyAxisAngle(this.grounded ? this.ground : UP, -d); this.roomYaw = wrap(this.roomYaw - d); if (!this.grounded) this.spin -= d; }
+      } else { this.twist = null; this.twistOwed = 0; }
     }
-    this.steer += (clamp(s, -1, 1) - this.steer) * (1 - exp(-dt * 9)); this.braking = brake;
+    // everything that turns you ends up here as one speed, with weight behind it: it builds up and dies away, it never jumps
+    const v = this.speed, slowly = clamp((v - 0.3) / 1.1, 0, 1), most = (this.autoTurn ? mix(2.1, 1.75, slowly) : mix(1.3, 1.45, slowly)) * (v > 6 ? 6 / v * 0.6 + 0.4 : 1); let aimV = clamp(s, -1, 1) * most, slew = this.autoTurn ? 11 : 4.5;
+    if (w.follow != null) { aimV += clamp(-w.follow * 6, -most * 1.5, most * 1.5); slew = 26; }
+    const now = this.turnV || 0; this.turnV = now + clamp((aimV - now) * (1 - exp(-dt * 16)), -slew * dt, slew * dt); this.steer = clamp(this.turnV / most, -1, 1); this.braking = brake; this.turned = 0;
     const on = this.hands.filter(h => h.on), mean = on.length ? on.reduce((t, h) => t + h.slot[0], 0) / on.length : 0;
     const t = this.autoTurn ? w.aim[1] || 0 : clamp((on.length === 2 ? clamp(mean / 0.3, -1, 1) : 0) - sign(this.leanBack) * clamp((abs(this.leanBack) - 0.12) / 0.14, 0, 1) + (this.supported ? w.aim[1] : 0) - (abs(this.tilt3.p) > 0.15 ? this.tilt3.p / 0.24 : 0), -1, 1);   // peering down at the board is not a manual
     this.weight += (t - this.weight) * (1 - exp(-dt * 14));
@@ -227,6 +236,9 @@ export class Skater {
     D.set(h.local.x - this.feet.x, 0, h.local.z - this.feet.z); this.toWorldDir(D, W);
     const f = W.x * q.x + W.z * q.z, u = -W.x * q.z + W.z * q.x; h.f = f; h.u = u;
     const free = this.flip || this.bail > 0.25 || this.plant?.hand === h || h.push || (h.trigger && air);
+    // squeeze over the board and that hand is locked to it until you let go: ride, steer, push with the other one
+    const down = abs(u) > 0.17 && y < 0.02 || y < -0.07; if (!h.grip || (h.hold === 'board' && down && !air)) h.hold = h.grip ? 'push' : null; else if (h.hold === 'push' && !air && !down && h.on) h.hold = 'board'; else if (!h.hold) h.hold = down && !air ? 'push' : h.on || (abs(u) < 0.32 && abs(f) < 0.66 && y > -0.1 && y < 0.55) ? 'board' : 'ground';
+    if (h.hold === 'board' && !free && !air && abs(u) < 1 && abs(f) < 1.1) { if (!h.on) { h.on = true; h.onT = 0; h.slot = [clamp(f, -0.36, 0.36), clamp(u, -0.085, 0.085)]; this.emit('grab', { hand: h }); } h.onT += dt; this.toWorld(h.local, h.pos); h.touch = false; h.press = h.peak = h.age = h.scrape = 0; return; }
     const on = !free && (h.on ? h.grip && air ? abs(u) < 0.95 && abs(f) < 1 && y < 1.15 : !(y < -0.035 && abs(u) > 0.2 && this.popT > 0.3) && abs(u) < 0.36 && abs(f) < 0.72 && y < (h.grip ? 0.6 : air ? 0.55 : 0.27) : h.grip && air ? abs(u) < 0.36 && abs(f) < 0.68 && y > -0.2 && y < 0.62 : abs(u) < 0.24 && abs(f) < 0.56 && y > -0.06 && y < (air ? 0.36 : 0.15) && h.vel.y < 1 && hypot(h.vel.x, h.vel.z) < 3);
     if (on !== h.on) { h.on = on; h.onT = 0; if (on) { h.slot = [clamp(f, -0.36, 0.36), clamp(u, -0.085, 0.085)]; h.landV = -h.vel.y; if (!air || this.airT > 0.2) this.emit('tap', { hand: h, power: clamp(-h.vel.y / 3, 0.05, 0.6) }); } }
     h.onT += dt;
@@ -244,7 +256,9 @@ export class Skater {
       P.lerp(T, 1 / (hops - i + 1)); const d = handSdf(P.x, P.y, P.z) - TUNE.hand;
       if (d < 0) { normal(handSdf, P, N); P.addScaledVector(N, -d); touched = true; h.n.copy(N); }
     }
-    if (h.grip && !touched) { const d = handSdf(P.x, P.y, P.z) - TUNE.hand; if (d < 0.2) { normal(handSdf, P, N); P.addScaledVector(N, -d); touched = true; h.n.copy(N); } }      // squeeze to plant it
+    // near enough counts: the ground reaches up a little to meet a hand that is pushing back
+    const back = !air && !this.autoTurn && down ? W.copy(D2.copy(h.vel)).length() > 0.35 : false;
+    if ((h.hold === 'ground' || back) && !touched) { const d = handSdf(P.x, P.y, P.z) - TUNE.hand; if (d < (back ? 0.13 : 0.2)) { normal(handSdf, P, N); P.addScaledVector(N, -d); touched = true; h.n.copy(N); } }      // squeeze to plant it
     h.pos.copy(P); this.toWorldDir(h.vel, W); const into = -W.dot(h.n);
     h.age = touched && h.touch ? h.age + dt : 0;
     if (touched && !h.touch) { h.peak = 0; h.plant = 0; h.planted = false; this.emit('slap', { hand: h, power: clamp(into / 3, 0.05, 1) }); }
@@ -278,7 +292,7 @@ export class Skater {
     if (!this.autoTurn) {
       const along = sweep.dot(this.dir), way = v > 0.6 ? sign(this.vel.dot(this.dir)) || 1 : sign(along) || 1, drive = along * way;
       if (s > 0.4) { if (h.age < 0.02) return; if (drive > s * 0.25) { const goal = min(TUNE.maxRoll, TUNE.pushGain * (h.grip ? 1.25 : 1) * max(drive, s * 0.8) + TUNE.pushKeep * v); if (v < goal) this.vel.addScaledVector(this.dir, way * min(goal - v, 30 * dt)); h.pushing = 0.15; } else if (drive < -s * 0.4) this.slow(12 * dt); }
-      else if (v > 0.3 && h.age > 0.15) this.slow((h.grip ? 7 : 0.7) * dt);
+      else if (v > 0.3 && h.age > 0.25) this.slow(0.5 * dt);
       return;
     }
     if (s > 0.45) {
@@ -368,9 +382,8 @@ export class Skater {
     if (this.braking) this.slow((sl ? 4.6 : 6) * dt); this.slide = sl ? (this.slide || sign(this.steer) || 1) : 0; this.slideT = sl ? this.slideT + dt : 0;
     if (this.ground.y < 0.95 && v > 0.5 && this.pump > 0.15) this.vel.multiplyScalar(1 + this.pump * 0.5 * dt);
     v = this.vel.length(); if (v > 12) this.vel.setLength(12);
-    if (abs(this.steer) > 0.02) {
-      if (v > 0.8) { const a = this.steer * 1.9 * clamp(v / 2.2, 0.35, 1) * dt; this.turnVel(a); if (!this.autoTurn) this.dir.applyAxisAngle(this.ground, -a); }
-      else { const a = -this.steer * 2.6 * dt; this.dir.applyAxisAngle(this.ground, a); this.vel.applyAxisAngle(this.ground, a); if (this.autoTurn) this.yaw = wrap(this.yaw + a); this.pivot += abs(a); }
+    const turn = -(this.turnV || 0) * dt; if (abs(turn) > 1e-5) { // wheels, board and view turn together, by the same amount
+      this.dir.applyAxisAngle(this.ground, turn); this.vel.applyAxisAngle(this.ground, turn); const flat = turn * clamp(this.ground.y, 0, 1); this.yaw = wrap(this.yaw + flat); this.turned += flat; if (v < 0.8) this.pivot += abs(turn);
     }
     if (v > 0.8 || abs(this.steer) < 0.1) this.pivot = 0;
     if (!this.autoTurn) { this.rollGlued(v, dt); return; }
@@ -390,11 +403,12 @@ export class Skater {
       if (a > 1e-3) this.bend(D, (skid ? 1.1 : 4 + 12 * a) * dt);
       if (skid) { this.slow(5.5 * dt); this.slide ||= sign(X.dot(this.ground)) || 1; this.slideT += dt; } else if (!this.braking) { this.slide = 0; this.slideT = 0; }
     }
-    if (hypot(this.dir.x, this.dir.z) > 0.35) { const d = wrap(atan2(-this.dir.x, -this.dir.z) - this.roomYaw - this.yaw); this.yaw = wrap(this.yaw + clamp(d * (1 - exp(-dt * 30)), -4 * dt, 4 * dt)); }
+    // a ramp or a landing that swings the board round turns your view after it, gently
+    const flat = hypot(this.dir.x, this.dir.z), d = flat > 0.5 ? wrap(atan2(-this.dir.x, -this.dir.z) - this.roomYaw - this.yaw) : 0; this.driftV = (this.driftV || 0) + (clamp(d * 4, -1.6, 1.6) - (this.driftV || 0)) * (1 - exp(-dt * 8)); this.yaw = wrap(this.yaw + this.driftV * dt);
   }
   followYaw(dt) {
-    const flat = hypot(this.vel.x, this.vel.z); if (flat < 0.8) return; const a = wrap(atan2(-this.vel.x, -this.vel.z) - this.yaw);
-    this.yaw = wrap(this.yaw + clamp(a * 5.5, -4, 4) * dt * clamp(flat / 2, 0, 1));
+    const flat = hypot(this.vel.x, this.vel.z), a = flat < 0.8 ? 0 : wrap(atan2(-this.vel.x, -this.vel.z) - this.yaw);
+    this.driftV = (this.driftV || 0) + (clamp(a * 6, -3.6, 3.6) * clamp(flat / 2, 0, 1) - (this.driftV || 0)) * (1 - exp(-dt * 14)); this.yaw = wrap(this.yaw + this.driftV * dt);
   }
   land(hit) {
     const air = this.airT; this.touchdown = 0; if (air < 0.08) return;
@@ -506,7 +520,7 @@ export class Skater {
     }
     if (this.supported || this.plant) return;
     // turning round in mid air, in your room or on the keys, counts as a spin
-    const spin = w.spin || 0; this.spinV = (this.spinV || 0) + (spin * 8.6 - (this.spinV || 0)) * (1 - exp(-dt * 12));
+    const spin = w.follow != null ? clamp(w.follow * 7 / 8.6, -0.95, 0.95) + (w.spin || 0) : w.spin || 0; this.spinV = (this.spinV || 0) + (spin * 8.6 - (this.spinV || 0)) * (1 - exp(-dt * (w.follow != null ? 26 : 12)));
     if (!this.autoTurn) { F1.set(0, 0, -1).applyQuaternion(this.headQ); const y = atan2(-F1.x, -F1.z); if (this.lastYaw != null) { const d = wrap(y - this.lastYaw); if (abs(d) < 1.2) this.spin += d; } this.lastYaw = y; }
     else if (abs(this.spinV) > 0.05) { const a = this.spinV * dt; this.spin += a; if (this.vert) this.dir.applyAxisAngle(this.ground, a); else { this.turn(a); this.dir.applyAxisAngle(UP, a); } }
     if (this.vert && this.autoTurn && !spin && this.vel.y < 1.4 && this.vertTurn < PI && this.peakY - this.takeoffY > 0.12) { const a = min(PI - this.vertTurn, 5.4 * dt); this.vertTurn += a; this.dir.applyAxisAngle(this.ground, a * this.vertAt); }
@@ -615,5 +629,5 @@ const poseOff = function (dt) {
   if (this.loose) { this.loose.origin(this.boardP); this.boardQ.copy(this.loose.q); this.baseQ.copy(this.loose.q); }
   for (const h of this.hands) { h.mix = clamp(h.mix - 9 * dt, 0, 1); h.show.copy(h.pos); const on = h.touch || h.lock; h.up.copy(on ? h.n : UP); h.flat = clamp((h.flat || 0) + (on ? 12 : -8) * dt, 0, 1); if (h.carry) { h.flat = 0; } }
 }; Skater.prototype.poseOff = poseOff;
-const smooth2 = t => t * 0.55 + smooth(t) * 0.45, ANG = [0, 0, 0], XX = new Vector3(1, 0, 0), ZZ = new Vector3(0, 0, 1), M = new Matrix4(), Q = new Quaternion(), Y = new Quaternion(), M4 = new Quaternion(), B4 = new Quaternion();
+const mix = (a, b, t) => a + (b - a) * t, smooth2 = t => t * 0.55 + smooth(t) * 0.45, ANG = [0, 0, 0], XX = new Vector3(1, 0, 0), ZZ = new Vector3(0, 0, 1), M = new Matrix4(), Q = new Quaternion(), Y = new Quaternion(), M4 = new Quaternion(), B4 = new Quaternion();
 const [A, B, C, D, D2, E1, F1, N, P, S, T, W, X] = Array.from({ length: 13 }, () => new Vector3());
