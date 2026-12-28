@@ -1,25 +1,25 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=16';
-import { INK } from './geo.js?v=16';
-import { Skater } from './skater.js?v=16';
-import { Driver } from './driver.js?v=16';
-import { Avatar } from './avatar.js?v=16';
-import { Hud } from './hud.js?v=16';
-import { Post } from './post.js?v=16';
-import { WAVE } from './wave.js?v=16';
-import { Sound } from './audio.js?v=16';
-import { Demo } from './demo.js?v=16';
-import { Burn } from './burn.js?v=16';
-import { Modes, GAMES } from './modes.js?v=16';
-import { PIECES } from './build.js?v=16';
-import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=16';
-import { BLADE } from './weapons.js?v=16';
-import { Stage } from './stage.js?v=16';
-import { sdf } from './park.js?v=16';
-import { SELF } from './avatar.js?v=16';
-import { SPAWN } from './park.js?v=16';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=16';
+import { buildScene } from './scene.js?v=17';
+import { INK } from './geo.js?v=17';
+import { Skater } from './skater.js?v=17';
+import { Driver } from './driver.js?v=17';
+import { Avatar } from './avatar.js?v=17';
+import { Hud } from './hud.js?v=17';
+import { Post } from './post.js?v=17';
+import { SEA, WAVES, slice, level } from './wave.js?v=17';
+import { Sound } from './audio.js?v=17';
+import { Demo } from './demo.js?v=17';
+import { Burn } from './burn.js?v=17';
+import { Modes, GAMES } from './modes.js?v=17';
+import { PIECES } from './build.js?v=17';
+import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=17';
+import { BLADE } from './weapons.js?v=17';
+import { Stage } from './stage.js?v=17';
+import { sdf } from './park.js?v=17';
+import { SELF } from './avatar.js?v=17';
+import { SPAWN } from './park.js?v=17';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=17';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -112,8 +112,10 @@ const LESSON = {
 let step = 0, pushes = 0, turnT = 0;
 const SHOOT = { gun: { xr: 'Point a hand and hold the trigger.\nX swaps weapon', keys: 'Hold the right mouse button to shoot. The mouse wheel swaps weapon', touch: 'Hold Shoot to fire where you look' }, bow: { xr: 'Hold a trigger, pull that hand back\nand let go. X swaps weapon', keys: 'Hold the right mouse button to draw, then let go', touch: 'Hold Draw, then let go' }, sword: { xr: 'Swing it at them. The trigger\nleaps at them. X swaps weapon', keys: 'Right mouse button swings, and leaps if they are close', touch: 'Tap Swing. It leaps if they are close' } };
 const RIDE = { xr: 'Push the snow with a hand to go.\nTip or twist the board to turn', keys: 'Hold a mouse button and swing back to push. Look where you want to go', touch: 'Left stick: up to push, sideways to turn' }, MAKE = { xr: 'Click the left stick for riders, weapons,\nballs, jumps and more', keys: 'Press the keys on the left for jumps, riders, weapons and more', touch: 'Tap Add things for jumps, riders, weapons and more' };
-const SURF = { xr: 'Lean or turn the board: up the wave,\nthen back down. Slap the ducks', keys: 'Look up the wave to climb, then down it. Space jumps', touch: 'Stick turns you up and down the wave' };
-const lesson = () => mode === 'menu' || !shut ? '' : modes.on ? modes.you.weapon && armed < 3 ? SHOOT[modes.you.weapon][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'sandbox' && !modes.builder.list.length && modes.riders.length < 2 && !modes.balls.list.length ? MAKE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'surf' && modes.waves < 3 && modes.t > 2.2 && modes.t < 9 ? SURF[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'snow' && modes.you.far < 30 && !modes.you.done ? RIDE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? mode === 'xr' ? 'Press B or Y to call your board' : coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
+const SURF = { paddle: { xr: 'Reach down and push the water back.\nPoint along the beach when a wave comes', keys: 'Hold a mouse button and swing back to paddle. The wave picks you up', touch: 'Stick up to paddle. The wave picks you up' }, ride: { xr: 'Lean or turn the board: up the wave,\nthen back down. Slap the ducks', keys: 'Look up the wave to climb, then down it. Space jumps', touch: 'Stick turns you up and down the wave' }, foam: { xr: 'Crouch: the board dives under the foam', keys: 'Hold Space to dive under the foam', touch: 'Hold jump to dive under the foam' }, swim: { xr: 'Swim with your arms.\nTouch the board to get back on', keys: 'W or swing the mouse to swim, Space dives. E gets you on the board', touch: 'Stick to swim, jump dives. The board button gets you on it' } };
+// how loud the nearest breaking water is
+const roar = () => { const p = skater.off ? skater.headW : skater.pos; let r = 0; for (const w of WAVES) { if (w.b < 0.5) continue; const k = slice(w, p.x), d = Math.hypot(p.z - w.z, Math.max(0, k.s + 2)); r = Math.max(r, (1 - w.spent * 0.8) * Math.exp(-d / 13)); } return r; };
+const lesson = () => mode === 'menu' || !shut ? '' : modes.on ? modes.you.weapon && armed < 3 ? SHOOT[modes.you.weapon][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'sandbox' && !modes.builder.list.length && modes.riders.length < 2 && !modes.balls.list.length ? MAKE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'surf' ? (k => k ? SURF[k][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : '')(modes.waves > 4 ? '' : modes.lesson()) : modes.game === 'snow' && modes.you.far < 30 && !modes.you.done ? RIDE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? mode === 'xr' ? 'Press B or Y to call your board' : coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
 function learn(e, dt) {
   if (modes.on) return; if (step === 5 && (turnT += dt) > 12) step = 6;
   if (step === 0 && skater.hands.some(h => h.pushing > 0.14)) { pushes += dt * 3; if (pushes > 1) step = 1; }
@@ -314,7 +316,7 @@ export function tick(dt, frame) {
     if (mode === 'menu') demoCam(dt); else eyeCam(dt);
     if (mode === 'play') { const c = skater.combo, t = lesson(); text('score', skater.score.toLocaleString('en')); text('duckn', `${skater.duckCount} of ${skater.ducks.length} ducks`); text('found', `${found.size} of ${TOTAL} tricks`); text('combo', c.open ? `${Math.round(c.pts)} × ${Math.min(12, c.names.length)}` : ''); text('tip', t || (!coarse && !locked() && document.pointerLockElement !== undefined && step < 1 ? 'Click to use your hands' : '')); text('offb', skater.off ? 'Get on' : 'Get off'); { const k = modes.you.weapon ? modes.lock ? 'hot' : 'on' : ''; if (seen.dot !== k) { seen.dot = k; $('dot').className = k; } $('dot').style.setProperty('--d', (modes.you.draw || 0).toFixed(2)); } if (modes.on) { text('clock', modes.clock); text('goal', modes.goal); const R = modes.rows(), k = R.map(r => r.name + r.val + r.hot).join('|'); if (seen.rows !== k) { seen.rows = k; $('rows').innerHTML = R.map(r => `<li class="${r.you ? 'you' : r.hot ? 'hot' : ''}"><span>${r.name}</span><span>${r.val}</span></li>`).join(''); } } if (document.body.dataset.foot !== String(skater.off)) document.body.dataset.foot = skater.off; }
   }
-  if (sound && mode !== 'menu') { sound.ride(skater, burn.snow, burn.wet ? Math.exp(-Math.max(0, skater.pos.x - WAVE.x + 4) / 7) : 0); if (!muted) sound.groove(sound.c.currentTime + 0.25); }
+  if (sound && mode !== 'menu') { sound.ride(skater, burn.snow, burn.wet ? roar() : 0, burn.wet ? stage.sea?.under || 0 : 0); if (!muted) sound.groove(sound.c.currentTime + 0.25); }
 }
 const seen = {}, text = (id, t) => { if (seen[id] !== t) { seen[id] = t; $(id).textContent = t; } };
 export const activeCamera = () => mode === 'menu' ? cam : eye;

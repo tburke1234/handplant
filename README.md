@@ -16,7 +16,7 @@ and climb with your hands.
 | Tag | Skate away from whoever is it. Least time as it wins |
 | Battle | Pistols, bows and swords. Knock the others off their boards, first to 7 wins |
 | Snowboard | Race three others down a mountain. First to the bottom wins |
-| Surf | One long wave with the foam behind you. Turns, airs, rubber ducks and barrels score |
+| Surf | Waves roll in, stand up, break and crash. Catch one, ride it until it shuts down, then swim or paddle out to the next. Turns, airs, rubber ducks and barrels score |
 | Sandbox | Do anything, on the mountain or in the park: jumps, rails, speed pads, trampolines, riders, weapons, beach balls, moon gravity, super speed |
 | Points race | Gates, tricks and places all score. Highest points wins |
 

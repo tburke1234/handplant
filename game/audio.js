@@ -1,7 +1,7 @@
 // Every sound is synthesised, so there is nothing to download.
 export class Sound {
   constructor(ctx, dest = ctx.destination) {
-    this.c = ctx; this.out = ctx.createGain(); this.out.gain.value = 0.9; const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; this.out.connect(comp).connect(dest);
+    this.c = ctx; this.out = ctx.createGain(); this.out.gain.value = 0.9; const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; this.sea = ctx.createBiquadFilter(); this.sea.type = 'lowpass'; this.sea.frequency.value = 20000; this.out.connect(this.sea).connect(comp).connect(dest);
     const n = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = n.getChannelData(0); let s = 1; for (let i = 0; i < d.length; i++) { s = (s * 16807) % 2147483647; d[i] = s / 1073741823 - 1; } this.noise = n;
     const loop = (type, f, q) => { const b = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); b.buffer = n; b.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; b.connect(fl).connect(g).connect(this.out); b.start(); return { fl, g, b }; };
     this.rollA = loop('lowpass', 300, 0.8); this.rollB = loop('bandpass', 900, 0.7); this.wind = loop('bandpass', 500, 0.5); this.grindA = loop('bandpass', 2300, 5); this.grindB = loop('bandpass', 3900, 9); this.scrape = loop('bandpass', 1500, 1.4);
@@ -32,6 +32,10 @@ export class Sound {
       case 'on': this.hiss(t, 'bandpass', 1200, 1.2, 0.5, 0.06); this.tone(t, 'triangle', 200, 90, 0.4, 0.1); break;
       case 'count': this.tone(t, 'triangle', 523, 523, 0.3, 0.16); break;
       case 'go': for (const f of [784, 1047]) this.tone(t, 'triangle', f, f, 0.26, 0.4); break;
+      case 'crash': this.hiss(t, 'lowpass', 900, 0.5, 0.9 * p, 1.7, 160); this.hiss(t + 0.05, 'bandpass', 1500, 0.6, 0.5 * p, 1.1, 500); this.hiss(t + 0.22, 'highpass', 2600, 0.5, 0.22 * p, 1.6); this.tone(t, 'sine', 78, 32, 0.75 * p, 0.7); break;
+      case 'churn': this.hiss(t, 'lowpass', 700, 0.8, 0.9, 1.5, 180); this.tone(t, 'sine', 90, 38, 0.5, 0.6); for (let i = 0; i < 9; i++) this.tone(t + 0.25 + i * 0.13, 'sine', 180 + (i * 97) % 160, 420 + (i * 61) % 240, 0.09, 0.07); break;
+      case 'dive': this.hiss(t, 'lowpass', 1100, 0.7, 0.55, 0.5, 260); for (let i = 0; i < 5; i++) this.tone(t + 0.2 + i * 0.1, 'sine', 220 + (i * 83) % 150, 480, 0.07, 0.06); break;
+      case 'paddle': this.hiss(t, 'bandpass', 760, 0.9, 0.3 * p + 0.08, 0.2, 420); this.hiss(t + 0.05, 'highpass', 2400, 0.5, 0.1 * p, 0.14); break;
       case 'gate': this.tone(t, 'triangle', 880, 880, 0.2, 0.12); this.tone(t + 0.07, 'triangle', 1319, 1319, 0.2, 0.22); break;
       case 'tag': this.tone(t, 'square', 220, 440, 0.16, 0.12); this.tone(t + 0.1, 'triangle', 660, 330, 0.3, 0.25); this.hiss(t, 'lowpass', 1400, 0.7, 0.4, 0.08); break;
       case 'shoot': this.tone(t, 'sawtooth', 900, 160, 0.26 * p, 0.14); this.hiss(t, 'bandpass', 1500, 1, 0.55 * p, 0.09, 500); this.tone(t, 'sine', 180, 60, 0.6 * p, 0.12); break;
@@ -53,7 +57,8 @@ export class Sound {
     }
   }
   squeak(t, k = 1, v = 0.3) { const o = this.c.createOscillator(), o2 = this.c.createOscillator(), fl = this.c.createBiquadFilter(), g = this.c.createGain(); o.type = 'sawtooth'; o2.type = 'square'; for (const x of [o, o2]) { x.frequency.setValueAtTime(420 * k, t); x.frequency.exponentialRampToValueAtTime(980 * k, t + 0.045); x.frequency.exponentialRampToValueAtTime(560 * k, t + 0.13); x.connect(fl); x.start(t); x.stop(t + 0.18); } fl.type = 'bandpass'; fl.frequency.value = 1500 * k; fl.Q.value = 2.2; this.env(g, t, 0.01, v, 0.13); fl.connect(g).connect(this.out); }
-  ride(s, snow = false, roar = 0, t = this.c.currentTime) {
+  ride(s, snow = false, roar = 0, under = 0, t = this.c.currentTime) {
+    this.sea.frequency.setTargetAtTime(under > 0 ? 340 : 20000, t, under > 0 ? 0.03 : 0.08);      // under water everything goes dull
     const set = (p, v) => p.setTargetAtTime(v, t, 0.03), v = s.speed, r = s.grounded ? Math.min(v / 7, 1) : 0, g = s.grind && !s.grind.stall ? 1 : 0;
     if (snow) { const e = Math.min(1, v / 14), c = Math.min(1, Math.abs(s.turnV || 0) * 0.5) * r; set(this.rollA.g.gain, r * 0.12); set(this.rollA.fl.frequency, 240 + v * 30); set(this.rollB.g.gain, r * (0.1 + 0.16 * e + 0.3 * c)); set(this.rollB.fl.frequency, 1700 + v * 90 - c * 500); if (roar) { set(this.rollA.g.gain, 0.16 + roar * 0.75); set(this.rollA.fl.frequency, 210 + roar * 420); } }      // a soft hiss, louder when you carve
     else { set(this.rollA.g.gain, r * 0.55); set(this.rollA.fl.frequency, 160 + v * 70); set(this.rollB.g.gain, r * r * 0.24); set(this.rollB.fl.frequency, 600 + v * 130); }

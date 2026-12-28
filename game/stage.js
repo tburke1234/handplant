@@ -1,18 +1,18 @@
 // What the games look like: the other riders, names over their heads, race gates, weapons,
 // shots, and the boards of numbers. modes.js says what is true, this draws it.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, box, rod, ball } from './geo.js?v=16';
-import { sdf, normal } from './park.js?v=16';
-import { Avatar } from './avatar.js?v=16';
-import { Armoury, bladeTurn, lookQ } from './weapons.js?v=16';
-import { Toys } from './built.js?v=16';
-import { GATES, GAMES } from './modes.js?v=16';
-import { buildCourse } from './places.js?v=16';
-import { buildSnow } from './snow.js?v=16';
-import { buildSea } from './sea.js?v=16';
-import { FINISH2, midX, snowY } from './hill.js?v=16';
-import { load } from './scene.js?v=16';
-import { FINISH, POINTS } from './course.js?v=16';
+import { INK, merge, box, rod, ball } from './geo.js?v=17';
+import { sdf, normal } from './park.js?v=17';
+import { Avatar } from './avatar.js?v=17';
+import { Armoury, bladeTurn, lookQ } from './weapons.js?v=17';
+import { Toys } from './built.js?v=17';
+import { GATES, GAMES } from './modes.js?v=17';
+import { buildCourse } from './places.js?v=17';
+import { buildSnow } from './snow.js?v=17';
+import { buildSea } from './sea.js?v=17';
+import { FINISH2, midX, snowY } from './hill.js?v=17';
+import { load } from './scene.js?v=17';
+import { FINISH, POINTS } from './course.js?v=17';
 const V = THREE.Vector3, DISPLAY = '"Shrikhand", "Cooper Black", serif', BODY = '"Outfit", "Avenir Next", sans-serif', clamp = (v, a, b) => Math.max(a, Math.min(b, v)), UP = new V(0, 1, 0), Z = new V(0, 0, -1), A = new V(), B = new V(), C = new V(), N = new V(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
 export const LOOKS = [{ name: 'You', tint: INK.coral }, { fur: '#6b4630', face: '#f0c79a', helmet: '#4fb8b8', vest: '#f0553a', tint: '#4fb8b8' }, { fur: '#3b3f46', face: '#d9a77e', helmet: '#f5b02e', vest: '#4fb8b8', tint: '#f5b02e' }, { fur: '#4a5c3a', face: '#e8c49c', helmet: '#fff1dc', vest: '#d8567e', tint: '#ee7aa0' }];
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { c, g: c.getContext('2d'), t }; };
@@ -46,6 +46,7 @@ const pts = [[0, 0.13], [0.1, 0.01], [0.042, 0.01], [0.042, -0.11], [-0.042, -0.
   // hear what happened this frame
   event(o, modes) {
     if (o.type === 'built') { const p = o.piece; for (let i = 0; i < 14; i++) { const f = p.len * Math.random(), e = (Math.random() - 0.5) * p.w; C.set(p.x - Math.sin(p.yaw) * f + Math.cos(p.yaw) * e, 0, p.z - Math.cos(p.yaw) * f - Math.sin(p.yaw) * e); C.y = modes.builder.site.Y(C.x, C.z) + 0.2; this.burn.spray(C, B.set((Math.random() - 0.5) * 2, 1 + Math.random() * 2.4, (Math.random() - 0.5) * 2), 0.07 + Math.random() * 0.09, 0.5 + Math.random() * 0.5); } }
+    if (o.type === 'burst') this.sea?.burst(o.w, o.near, this.burn);
     if (o.type === 'splash') for (let i = 0; i < 3 + o.k * (this.lite ? 7 : 16); i++) { const a = Math.random() * 6.28, r = (0.4 + Math.random() * 1.8) * o.k; B.set(Math.cos(a) * r, (0.8 + Math.random() * 2.6) * o.k, Math.sin(a) * r); if (o.v) B.addScaledVector(o.v, 0.55); this.burn.spray(o.p, B, (0.05 + Math.random() * 0.12) * (0.5 + o.k * 0.7), 0.4 + Math.random() * 0.5); }
     if (o.type === 'spring' || o.type === 'zoom') { const p = o.p, f = p.len / 2; C.set(p.x - Math.sin(p.yaw) * f, 0, p.z - Math.cos(p.yaw) * f); C.y = modes.builder.site.Y(C.x, C.z) + 0.1; this.burn.sparks(C, B.set(0, o.type === 'spring' ? 2.4 : 1.2, 0), 16, 2.4, 1, C.y - 0.1); }
     if (o.type === 'boost') for (const s of [-1, 1]) this.burn.sparks(C.set(o.g.x + Math.cos(o.g.yaw) * s * 2.1, o.g.y + 1.8, o.g.z - Math.sin(o.g.yaw) * s * 2.1), B.set(0, 1.4, 0), 10, 2, 1, o.g.y); if (o.type === 'finish2') for (let i = 0; i < 5; i++) this.burn.sparks(C.set(midX(-FINISH2.s) + (i - 2) * 1.8, snowY(midX(-FINISH2.s), -FINISH2.s) + 4.6, -FINISH2.s), B.set(0, 2.2, 0), 18, 3, 1, snowY(midX(-FINISH2.s), -FINISH2.s));

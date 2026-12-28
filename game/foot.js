@@ -2,14 +2,14 @@
 // it sticks to, and your body goes the other way. Let go while moving and you fly.
 // The same body also walks, jumps and climbs from plain key or thumb wishes.
 import { Vector3, Quaternion } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal } from './park.js?v=16';
+import { sdf, handSdf, normal } from './park.js?v=17'; import { level, stream, froth, FLOOR } from './wave.js?v=17';
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2 } = Math, clamp = (v, a, b) => max(a, min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const WALK = { gravity: 8.8, hand: 0.07, reach: 1.1, boost: 1.25, top: 7.8, eye: 0.8, run: 5.6, jump: 4.9, climb: 3.1 };
 const BODY = [[0, 0.16], [-0.3, 0.17]];      // head, and the belly under it: [height from the eyes, radius]
 
 export class Foot {
   constructor(s) { this.s = s; this.v = new Vector3(); this.head = new Vector3(); this.past = Array.from({ length: 7 }, () => new Vector3()); this.pi = 0; this.gait = 0; this.lift = 0; this.plant = [0, 1].map(() => ({ p: new Vector3(), from: new Vector3(), n: new Vector3(0, 1, 0), t: 1 })); this.wall = new Vector3(); this.f = new Vector3(); this.r = new Vector3(); }
-  start(head, v) { this.head.copy(head); this.v.copy(v); if (this.v.length() > 11) this.v.setLength(11); this.t = 0; this.grounded = false; this.climbing = 0; this.bob = 0; this.airT = 0; this.jumpT = 1; for (const p of this.past) p.set(0, 0, 0); for (const h of this.s.hands) { h.lock = null; h.touch = false; } this.plant.forEach((k, i) => { k.p.copy(this.s.hands[i].show); k.from.copy(k.p); k.t = 1; k.down = false; }); }
+  start(head, v) { this.down = 0; this.deep = 0; this.rolled = 1.6; this.kick = 0; this.head.copy(head); this.v.copy(v); if (this.v.length() > 11) this.v.setLength(11); this.t = 0; this.grounded = false; this.climbing = 0; this.bob = 0; this.airT = 0; this.jumpT = 1; for (const p of this.past) p.set(0, 0, 0); for (const h of this.s.hands) { h.lock = null; h.touch = false; } this.plant.forEach((k, i) => { k.p.copy(this.s.hands[i].show); k.from.copy(k.p); k.t = 1; k.down = false; }); }
   // move the body, sliding along anything solid. Returns how hard it hit
   slide(move) {
     let hit = 0; const n = max(1, Math.ceil(move.length() / 0.05)), H = this.head;
@@ -50,6 +50,42 @@ export class Foot {
     s.hands.forEach((h, i) => {
       if (!h.valid || h.carry) { s.toWorld(h.local, h.pos); return; } s.toWorld(h.local, P); D2.subVectors(P, H); if (D2.length() > WALK.reach) P.copy(H).addScaledVector(D2, WALK.reach / D2.length()); if (h.lock) { h.pos.copy(h.lock); if (h.pos.distanceTo(P) > 0.55) h.lock = null; return; }
       if (this.reach(h.pos, P, W)) { h.n.lerp(N, 0.5).normalize(); if (!h.touch) h.pos.copy(W); else h.pos.lerp(W, 0.04); if (h.pos.distanceTo(P) > 0.5) h.pos.copy(W); } else h.pos.copy(P);
+    });
+  }
+
+  // ------------------------------------------------------------ in the sea
+  // you float with your head out. A hand pulled through the water pushes you the other way, as it does
+  // when you swim, so pull back to go on, push down to come up, pull up to dive
+  swim(dt, input) {
+    const s = this.s, v = this.v, H = this.head, w = s.wish, keys = s.autoTurn, out = s.tumble > 0; this.t += dt; this.jumpT += dt; this.grounded = false; this.belly = 0; this.climbing = 0; for (const h of s.hands) { h.lock = null; h.held = h.grip; }
+    if (!keys) { s.toWorld(input.head.p, W); M.copy(W).sub(H); if (M.length() > 1) M.setLength(1); H.add(M); s.rig.add(M.copy(H).sub(W)); } F2.set(0, 0, -1).applyQuaternion(s.headQ);
+    const n = max(1, Math.ceil(dt * 90)), h_ = dt / n; let paddle = 0;
+    for (let i = 0; i < n; i++) {
+      const top = level(H.x, H.z, N2), wet = clamp((top - (H.y - 0.62)) / 0.78, 0, 1), deep = this.deep = max(0, top - H.y); stream(H.x, H.y - 0.3 - top, H.z, T); this.wet = wet;
+      // you weigh a little less than water: a push up that is strongest at the top and gentle further down
+      v.y -= WALK.gravity * h_; v.y += WALK.gravity * h_ * (out && s.tumble > 0.45 ? wet * (deep > 0.9 ? 1.02 : 0.45) : wet < 0.52 ? wet / 0.52 : 1 + min(0.42, (wet - 0.52) * 1.4) * (this.down > 0 ? 0.1 : 1));
+      D.subVectors(T, v); const r = D.length(); v.addScaledVector(D, min(0.9, wet * (0.75 + 0.42 * r) * h_)); if (wet < 0.2) v.y = max(v.y, -14);
+      // strokes
+      if (!out && !keys) for (const h of s.hands) {
+        if (!h.valid || h.carry) continue; s.toWorldDir(h.vel, D2); s.toWorld(h.local, P); const under = clamp((level(P.x, P.z) - P.y + 0.06) / 0.12, 0, 1); D2.multiplyScalar(1.8).add(v).sub(T).negate(); D2.y *= D2.y < 0 ? 0.1 : 0.45; const q = D2.length(); if (q < 0.25 || !under) continue; if (q > 6) D2.multiplyScalar(6 / q); const way = D2.dot(F2) / q, good = 0.16 + 0.84 * smooth(way * 0.75 + 0.55); v.addScaledVector(D2, min(2.7 * q * good * under, 26) * clamp((4.6 - r) / 1.6, 0, 1) * h_); paddle = max(paddle, q * good * under);
+      }
+      else if (!out) { // keys: swim where you look. The mouse pulls you along like an arm
+        const [mx, my] = w.move || [0, 0], c = cos(s.yaw), q = sin(s.yaw), dip = F2.y < -0.45 || deep > 0.35 ? 1 : 0; W.set(-q * my + c * mx, 0, -c * my - q * mx); if (dip && my > 0) W.set(F2.x * my + c * mx, F2.y * my, F2.z * my - q * mx); let l = W.length(); if (l > 1) W.divideScalar(l); let pull = 0; if (w.swing) for (const m of w.swing) if (m.on && !m.up) pull = max(pull, m.v); if (pull > 0.4) { D2.copy(F2); if (!dip) D2.setY(0).normalize(); W.addScaledVector(D2, min(1.6, pull * 0.42)); if (W.length() > 1.25) W.setLength(1.25); }
+        l = W.length(); if (l > 0.05 && wet > 0.25) { v.addScaledVector(W, (w.swing && pull <= 0.4 ? 3.2 : 4.4) * h_); paddle = max(paddle, l * 2); }
+      }
+      if (this.down > 0) { this.down -= h_; v.y -= 11 * h_; v.addScaledVector(D2.copy(F2).setY(0).normalize(), 3 * h_); }
+      H.addScaledVector(v, h_); const sand = FLOOR + 0.35; if (H.y < sand) { H.y = sand; if (v.y < 0) v.y = 0; } if (!isFinite(H.y)) { H.set(H.x || 0, 1, H.z || 0); v.set(0, 0, 0); }
+    }
+    if (!keys) s.rig.add(M.copy(H).sub(W.copy(s.toWorld(input.head.p, W))));
+    if (keys && w.jump && !out && this.wet > 0.3 && !(this.down > 0)) { this.down = 0.42; s.emit('dive', { power: 0.6 }); }
+    // caught in the white water: over and over
+    const f = froth(H.x, H.z); if (f > 0.35 && this.deep < 0.55 && !(this.rolled > 0) && !out) { s.tumble = s.tumbleFor = 0.85; this.rolled = 2.4; v.y -= 1.6; s.emit('churn', { power: f }); } this.rolled = max(0, (this.rolled || 0) - dt); if (out && s.tumble > 0.45 && this.deep < 0.8) v.y -= 9 * dt;
+    // hands
+    this.kick = (this.kick || 0) + (paddle - (this.kick || 0)) * (1 - exp(-dt * 6)); this.gait += dt * (0.35 + min(1.4, this.kick * 0.55));
+    s.hands.forEach((h, i) => {
+      h.touch = false; h.off = false; h.n.lerp(UP, 0.2).normalize(); const e = i ? 1 : -1; if (!keys) { s.toWorld(h.local, h.pos); return; } const c = cos(s.yaw), q = sin(s.yaw), F = this.f.set(-q, 0, -c), R = this.r.set(c, 0, -q), m = w.swing?.[i], a = (this.gait + i * 0.5) * 2 * PI, go = clamp(this.kick, 0, 1);
+      T.copy(H).addScaledVector(R, e * (0.3 + 0.1 * (1 - go))); if (m?.on) { T.addScaledVector(F, m.f * 0.9 + 0.3); T.y -= m.up ? 0.02 : 0.32; } else { T.addScaledVector(F, 0.38 + 0.42 * go * cos(a)); T.y += -0.24 + go * (0.24 * sin(a) + 0.02) + (1 - go) * 0.05 * sin(this.t * 2 + i * 3); } if (out) { T.copy(H).addScaledVector(R, e * 0.45).addScaledVector(F, 0.35 + 0.25 * sin(this.t * 9 + i * 2)); T.y += 0.25 * cos(this.t * 8 + i); }
+      h.pos.addScaledVector(v, dt); h.pos.lerp(T, 1 - exp(-dt * (m?.on ? 40 : 14))); if (h.pos.distanceTo(H) > 1.25) h.pos.copy(T); Q.setFromAxisAngle(UP, s.yaw + e * 0.12); h.quat.copy(Q).multiply(Q2.setFromAxisAngle(X.set(0, 0, 1), e * PI / 2)); s.toRoomDir(v, h.vel);
     });
   }
 
@@ -99,4 +135,4 @@ export class Foot {
     });
   }
 }
-const [D, D2, M, N, N2, P, T, W, X] = Array.from({ length: 9 }, () => new Vector3()), C = [new Vector3(), new Vector3()], Q = new Quaternion(), Q2 = new Quaternion();
+const [D, D2, F2, M, N, N2, P, T, W, X] = Array.from({ length: 10 }, () => new Vector3()), C = [new Vector3(), new Vector3()], Q = new Quaternion(), Q2 = new Quaternion();

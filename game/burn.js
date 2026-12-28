@@ -2,7 +2,7 @@
 // metal on metal throws a few sparks. Nothing burns. The graphics chip moves everything: once
 // a puff or a spark is born nothing is worked out for it here, so it costs a headset almost nothing.
 import * as THREE from '../vendor/three.module.min.js';
-import { TUNE } from './skater.js?v=16';
+import { TUNE } from './skater.js?v=17';
 const NOISE = 'float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+1.),f.x),f.y); }';
 const { min, max, random, abs } = Math, clamp = (v, a, b) => max(a, min(b, v)), rnd = (a, b) => a + (b - a) * random();
 
@@ -48,7 +48,8 @@ export class Burn {
   get t() { return this.U.uT.value; }
   puff(p, v, size, life = rnd(0.8, 1.7)) { this.puffs.add([p.x, p.y, p.z, this.t], [v.x, v.y, v.z, life], [size, 1, random(), 0]); }
   sparks(p, v, n, spread = 1.6, bright = 1, floor = p.y - 0.03) { if (this.lite) n = Math.ceil(n * 0.5); for (let i = 0; i < n; i++) this.bits.add([p.x + rnd(-0.03, 0.03), p.y, p.z + rnd(-0.03, 0.03), this.t], [v.x + rnd(-spread, spread), v.y + rnd(0.2, spread * 1.3), v.z + rnd(-spread, spread), rnd(0.35, 0.95)], [bright, floor, 0, 0]); }
-  spray(p, v, size, life = rnd(0.45, 1)) { this.puffs.add([p.x, p.y, p.z, this.t], [v.x, v.y, v.z, life], [size, 2, random(), 0]); }
+  spray(p, v, size, life = rnd(0.45, 1)) { if (this.water) this.water(p, v, size * 2.1, life, 0.9, 1); else this.puff(p, v, size, life); }      // the sea has its own drops
+  puff(p, v, size, life) { this.puffs.add([p.x, p.y, p.z, this.t], [v.x, v.y, v.z, life], [size, 2, random(), 0]); }
   // on snow: a track behind you, and a plume from the edge you lean on
   carve(s, dt, me = this.mine ||= {}) {
     const n = s.ground, v = s.speed; if (s.off || !s.grounded || v < 0.4) { me.last = null; me.way = null; return; } P.copy(s.pos).addScaledVector(n, 0.07 - TUNE.wheel); D.copy(s.dir).normalize();
