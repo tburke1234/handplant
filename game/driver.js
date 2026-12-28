@@ -1,7 +1,8 @@
 // A pretend head and pair of hands for anyone without a headset, and for the demo
 // rider. Keys and taps become wishes; this moves the arms so it all looks alive.
 import { Vector3, Quaternion, Euler } from '../vendor/three.module.min.js';
-import { TUNE } from './skater.js?v=3';
+import { TUNE } from './skater.js?v=4';
+import { flipFor } from './tricks.js?v=4';
 
 const HEAD = 1.5, UP = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
@@ -15,9 +16,27 @@ export class Driver {
     this.s = skater; this.t = 0; this.ids = 0; this.look = new Euler(0, 0, 0, 'YXZ'); this.lookTo = [0, 0];
     this.input = { head: { p: new Vector3(0, HEAD, 0), q: new Quaternion() }, hands: [-1, 1].map(() => ({ p: new Vector3(), q: new Quaternion(), trigger: false, grip: false, push: 0, valid: true })), wish: { aim: [0, 0] } };
     this.h = [-1, 1].map(side => ({ side, stroke: null, pos: new Vector3(), from: new Vector3(), yaw: 0, away: 0 }));
+    this.m = [0, 1].map(() => ({ on: false, f: 0.36, was: 0.36, v: 0, id: 0, up: false })); this.mouse = false; this.pitch = -0.42; this.turnWant = 0; this.keySteer = 0; this.drag = [0, 0]; this.cool = 0; this.debt = 0; this.debtT = 0;
     this.clear(); if (!skater.fresh) skater.calibrate({ x: 0, y: HEAD, z: 0 }); this.h.forEach((h, i) => this.rest(i, h.pos));
   }
-  clear() { Object.assign(this, { steer: 0, drive: false, brake: false, aim: [0, 0], charge: false, chargeT: 0, crouch: 0, lean: 0, letGo: null, grabName: null, planting: false, spin: 0, next: 0, gap: 0, one: {}, bob: 0, sway: 0 }); for (const h of this.h) { h.stroke = null; h.away = 0; } this.lookTo = [0, 0]; }
+  clear() { Object.assign(this, { steer: 0, drive: false, brake: false, aim: [0, 0], charge: false, chargeT: 0, crouch: 0, lean: 0, letGo: null, grabName: null, planting: false, spin: 0, next: 0, gap: 0, one: {}, move: [0, 0], bob: 0, sway: 0 }); for (const h of this.h) { h.stroke = null; h.away = 0; } this.lookTo = [0, 0]; for (const m of this.m) { m.on = false; m.v = 0; } this.turnWant = 0; this.keySteer = 0; this.yaw0 = null; }
+  // ---- the mouse is your hands. Hold a button and that hand reaches down; drag the mouse back and it shoves
+  hold(i, on) { const m = this.m[i]; m.on = on; m.f = m.was = 0.42; m.v = 0; m.id = ++this.ids; m.up = false; m.leapt = false; this.drag = [0, 0]; this.mouse = true; }
+  mouseMove(dx, dy) {
+    this.mouse = true; const held = this.m.some(m => m.on), k = held ? 0.0008 : 0.0024; this.turnWant = clamp(this.turnWant - dx * k, -1.6, 1.6); if (!held) { if (this.debt > 0 && dy < 0) { const k = Math.min(this.debt, -dy); this.debt -= k; dy += k; } this.pitch = clamp(this.pitch - dy * 0.0022, -1.3, 1.1); return; } if (dy > 0) this.debt = Math.min(900, this.debt + dy * 1.15); else this.debt = Math.max(0, this.debt + dy); this.debtT = 1.1;      // sliding the mouse back up for the next swing is not looking up
+    this.drag[0] += dx; this.drag[1] += dy; for (const m of this.m) if (m.on) m.f = clamp(m.f - dy * 0.0034, -0.62, 0.56);
+  }
+  byMouse(dt) {
+    const s = this.s, w = a => Math.atan2(Math.sin(a), Math.cos(a)), d = w(s.yaw - (this.yaw0 ?? s.yaw)); this.yaw0 = s.yaw; this.cool -= dt; if (!this.m.some(m => m.on) && (this.debtT -= dt) < 0) this.debt = 0;
+    if (s.off) { if (!(s.tumble > 0)) { s.yaw = w(s.yaw + this.turnWant); this.turnWant = 0; this.yaw0 = s.yaw; } this.steer = 0; }
+    else { this.turnWant = clamp(this.keySteer ? this.turnWant * Math.exp(-dt * 6) : (this.turnWant - d) * Math.exp(-dt * 0.5), -1.2, 1.2); const t = this.turnWant; this.steer = clamp(this.keySteer - Math.sign(t) * Math.max(0, Math.abs(t) - 0.015) * 3.4, -1, 1); }
+    this.lookTo = [this.pitch, this.turnWant];
+    for (const m of this.m) { if (!m.on) { m.v = 0; continue; } const v = (m.was - m.f) / Math.max(dt, 1e-3); m.was = m.f; m.v += (v - m.v) * (1 - Math.exp(-dt * 38)); if (m.v < -0.5 && !m.up) m.up = true; else if (m.v > 0.35 && m.up) { m.up = false; m.leapt = false; m.id = ++this.ids; } }
+    if (this.cool <= 0 && !s.off) { const [x, y] = this.drag, both = this.m.every(m => m.on);
+      if (!s.supported && Math.hypot(x, y) > 55 && s.airT > 0.05 && this.m.some(m => m.on)) { this.flick(flipFor(x, -y)); this.cool = 0.16; this.drag = [0, 0]; }
+      else if (s.supported && both && this.m[0].v > 1.7) { this.pop(this.m[0].v / 4.5); this.cool = 0.4; this.drag = [0, 0]; } }
+    if (s.supported && !this.m.some(m => m.on)) this.drag = [0, 0];
+  }
   // ---- wishes
   pop(power = 1) { this.one.pop = clamp(power, 0.12, 1); }
   flick(kind) { this.one.flip = kind; }
@@ -31,21 +50,22 @@ export class Driver {
     return this.s.deckRoom(f, side * 0.028, out);
   }
   update(dt) {
-    const s = this.s, k = r => 1 - Math.exp(-dt * r), w = this.input.wish, { head, hands } = this.input; this.t += dt;
-    Object.assign(w, { steer: this.steer, brake: this.brake, aim: this.aim, spin: s.supported ? 0 : -this.steer, pop: 0, flip: null, body: 0, plantNew: false, plant: this.planting, grab: s.supported ? null : this.grabName }, this.one); this.one = {};
+    const s = this.s, k = r => 1 - Math.exp(-dt * r), w = this.input.wish, { head, hands } = this.input; this.t += dt; if (this.mouse) this.byMouse(dt); w.swing = this.mouse ? this.m : null;
+    Object.assign(w, { steer: this.steer, brake: this.brake, aim: this.aim, spin: s.supported ? 0 : -this.steer, pop: 0, flip: null, body: 0, plantNew: false, jump: false, board: false, move: this.move, plant: this.planting, grab: s.supported ? null : this.grabName }, this.one); this.one = {}; if (w.hop) { w.hop = false; if (s.off) w.jump = true; else w.pop = 0.6; }
     // hold to keep pushing, one hand then the other
     this.gap -= dt; if (this.drive && s.grounded && !this.charge && s.speed < 9 && this.gap <= 0 && !this.h.some(h => h.stroke) && s.ground.y > 0.6 && this.push()) this.gap = 0.72;
     const pushing = this.h.find(h => h.stroke), pt = pushing ? pushing.stroke.t : 0, dip = pushing ? Math.sin(ease(pt / 0.6) * Math.PI) : 0;
     this.chargeT = this.charge ? this.chargeT + dt : 0;
     this.crouch += ((this.charge ? 0.15 : s.grind ? 0.07 : s.flip ? 0.02 : 0) - this.crouch) * k(16); this.bob += (dip * 0.11 - this.bob) * k(20);
     this.sway += ((pushing ? pushing.side * dip * 0.12 : 0) - this.sway) * k(14); this.lean += (this.steer * clamp(s.speed / 3, 0, 1) * (s.supported ? 0.17 : 0.05) - this.lean) * k(8);
+    if (s.off) { this.onFoot(dt, k); return this.input; }
     // ---- head: looks where you are going, a beat ahead of the board
-    const airy = !s.supported && s.airT > 0.12; this.look.x += (this.lookTo[0] + (airy ? -0.3 : -0.06) + dip * 0.08 - this.look.x) * k(8); this.look.y += (this.lookTo[1] - this.steer * 0.38 - this.look.y) * k(7); this.look.z += (-this.lean * 0.9 - this.sway * 0.5 - this.look.z) * k(9);
-    A.set(this.lean + this.sway, s.eyeY - this.crouch - this.bob - s.dip, -0.05 - dip * 0.06); head.p.copy(A); head.p.x += s.feet.x; head.p.z += s.feet.z; head.q.setFromEuler(this.look);
+    const airy = !s.supported && s.airT > 0.12; this.look.x += (this.lookTo[0] + (this.mouse ? 0 : (airy ? -0.12 : -0.02) + dip * 0.05) - this.look.x) * k(this.mouse ? 60 : 8); this.look.y += (this.lookTo[1] - (this.mouse ? 0 : this.steer * 0.3) - this.look.y) * k(this.mouse ? 60 : 7); this.look.z += (-this.lean * 0.9 - this.sway * 0.5 - this.look.z) * k(9);
+    A.set(this.lean + this.sway, s.eyeY - this.crouch - this.bob - s.dip, -0.05 - dip * 0.06 + (s.back || 0)); head.p.copy(A); head.p.x += s.feet.x; head.p.z += s.feet.z; head.q.setFromEuler(this.look);
     // ---- hands
     const b = s.grab;
     this.h.forEach((h, i) => {
-      const o = hands[i]; o.trigger = false; o.grip = false; o.push = 0; this.rest(i, R); let rate = 34, yaw = -0.5, pitch = 0, flat = 1; const st = h.stroke;
+      const o = hands[i]; o.trigger = false; o.grip = false; o.push = 0; o.pull = null; this.rest(i, R); const m = this.m[i], low = m.on && s.supported && !this.m[1 - i].on && !s.grind; let rate = 34, yaw = -0.5, pitch = 0, flat = 1; const st = h.stroke;
       const to = (name, mirror = 1) => { const p = POSE[name]; s.deckRoom(p[0] * mirror, h.side * p[1], R); R.y += p[2] + Math.sin(this.t * 9 + i * 2) * 0.012; rate = 15; flat = 0; yaw = -h.side * 0.5; pitch = 0.5; };
       if (st) {
         st.t += dt; let a = 0; while (a < STROKE.length - 1 && STROKE[a + 1][0] <= st.t) a++;
@@ -58,6 +78,7 @@ export class Driver {
       if (!h.stroke) {
         if (s.bail > 0.2) to('bail'); else if (s.flip && s.flip.u < 0.74) to(i ? 'flipR' : 'flipL'); else if (b && b.def[1] !== 2 && b.def[1] !== i) to('free');
         else if (!s.supported && !s.plant && !b && !s.body && this.letGo && !(this.letGo === 'One-hander' && !i)) to(this.letGo, this.letGo === 'Airwalk' ? -h.side : 1);
+        else if (low) { s.deckRoom(m.f, h.side * 0.32, R); R.y = s.eyeY - TUNE.eye + (m.up ? 0.2 : 0.035); rate = 60; yaw = -h.side * 0.12; o.push = m.up ? 0 : m.id; o.pull = m.up ? 0 : m.v; }
         if (h.live) { h.live = false; } h.pos.lerp(R, k(rate));
       }
       o.p.copy(h.pos); h.yaw += (yaw - h.yaw) * k(14); h.pitch = (h.pitch || 0) + (pitch - (h.pitch || 0)) * k(14); h.roll = (h.roll || 0) + ((flat ? 0 : h.side * -0.5) - (h.roll || 0)) * k(14);
@@ -66,4 +87,10 @@ export class Driver {
     return this.input;
   }
 }
-const A = new Vector3(), R = new Vector3(), K0 = new Vector3(), K1 = new Vector3(), E = new Euler(), Q = new Quaternion();
+// on your hands in the park: the body is moved by foot.js, this only looks around
+Driver.prototype.onFoot = function (dt, k) {
+  const s = this.s, { head } = this.input, v = s.foot.v, u = s.tumble > 0 ? 1 - s.tumble / (s.tumbleFor || 1) : 0; for (const h of this.h) h.stroke = null; this.lean = this.sway = this.bob = this.crouch = 0;
+  this.look.x += (this.lookTo[0] - this.look.x) * k(this.mouse ? 60 : 18); this.look.y += (this.lookTo[1] - this.look.y) * k(this.mouse ? 60 : 18); const side = v.x * Math.cos(s.yaw) - v.z * Math.sin(s.yaw); this.look.z += (-side * 0.012 - this.look.z) * k(8);
+  head.p.set(s.feet.x, s.eyeY, s.feet.z); head.q.setFromEuler(this.look); if (u) { const a = ease(u) * Math.PI * 2 * (s.lastCrash?.why === 'wall' ? 1 : -1); head.q.multiply(Q.setFromAxisAngle(X, a)).multiply(Q.setFromAxisAngle(Z, Math.sin(u * Math.PI) * 0.7 * (s.lastCrash?.side || 1))); }
+};
+const X = new Vector3(1, 0, 0), A = new Vector3(), R = new Vector3(), K0 = new Vector3(), K1 = new Vector3(), E = new Euler(), Q = new Quaternion();

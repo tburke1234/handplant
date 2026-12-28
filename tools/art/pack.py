@@ -1,6 +1,9 @@
 # python tools/art/pack.py <bake dir> assets : light maps -> small images the game can load. Stored as (E/12)^(1/2.2)
 import sys, numpy as np; from PIL import Image; from scipy.ndimage import gaussian_filter
-d,o=sys.argv[1],sys.argv[2]; W=1024; p=np.fromfile(d+'/plan.f32',np.float32); H=len(p)//3//W; p=np.maximum(p.reshape(H,W,3),1e-4); s=np.fromfile(d+'/sun.u8',np.uint8).reshape(H*2,W*2)
+d,o=sys.argv[1],sys.argv[2]; W,H=map(int,open(d+'/size.txt').read().split()); p=np.fromfile(d+'/plan.f32',np.float32).reshape(H,W,3); s=np.fromfile(d+'/sun.u8',np.uint8).reshape(H*3//2,W*3//2)
+# places hidden under something solid borrow the light next to them
+from scipy.ndimage import distance_transform_edt
+hid=p[...,0]<0; j,i=distance_transform_edt(hid,return_distances=False,return_indices=True); p=np.maximum(p[j,i],1e-4)
 # edge-keeping smooth: average neighbours whose light is similar
 L=np.log(p); g=np.dstack([gaussian_filter(L[...,c],1.6) for c in range(3)]); out=np.zeros_like(p); wt=np.zeros((H,W,1)); R=4
 for y in range(-R,R+1):

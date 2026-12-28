@@ -25,6 +25,11 @@ export class Sound {
       case 'grind': this.tone(t, 'square', 1240, 1180, 0.09, 0.2); this.hiss(t, 'bandpass', 2600, 3, 0.8, 0.12); break;
       case 'grindEnd': this.hiss(t, 'bandpass', 2000, 4, 0.35, 0.08); break;
       case 'bail': for (let i = 0; i < 6; i++) { const k = i * 0.085 + (i % 2) * 0.03; this.hiss(t + k, 'bandpass', 900 + i * 170, 1.2, 0.7 - i * 0.1, 0.07); this.tone(t + k, 'triangle', 240 - i * 18, 100, 0.4 - i * 0.06, 0.07); } break;
+      case 'thud': this.tone(t, 'sine', 120, 48, 0.3 + p * 0.5, 0.16); this.hiss(t, 'lowpass', 600, 0.7, 0.3 * p + 0.1, 0.1); break;
+      case 'clack': this.hiss(t, 'bandpass', 1300, 1.3, Math.min(0.7, 0.2 + p), 0.05); this.tone(t, 'triangle', 230, 110, Math.min(0.5, 0.1 + p * 0.6), 0.07); break;
+      case 'leap': this.hiss(t, 'bandpass', 500, 1.2, 0.12 + p * 0.2, 0.18, 1500); break;
+      case 'throw': case 'call': this.hiss(t, 'bandpass', 600, 1.4, 0.35, 0.3, 2200); break;
+      case 'on': this.hiss(t, 'bandpass', 1200, 1.2, 0.5, 0.06); this.tone(t, 'triangle', 200, 90, 0.4, 0.1); break;
       case 'duck': this.squeak(t, 1); this.squeak(t + 0.14, 1.25); break;
       case 'squeak': this.squeak(t, 1.1, 0.12); break;
       case 'trick': { const s = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22]; const f = 392 * 2 ** (s[Math.min(this.note++, 9)] / 12); this.tone(t, 'triangle', f, f, 0.17, 0.22); this.tone(t, 'sine', f * 2, f * 2, 0.07, 0.3); break; }
