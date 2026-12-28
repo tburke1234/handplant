@@ -1,13 +1,15 @@
 // The games: tag, battles and the points race. Only the rules live here; stage.js draws them.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { sdf } from './park.js?v=14';
-import { Bot } from './bot.js?v=14';
-import { POINTS, FINISH, hitBy } from './course.js?v=14';
-import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=14';
-import { TUNE } from './skater.js?v=14';
-import { ARMS, KINDS, paceOf } from './arms.js?v=14';
-import { Builder, MOST } from './build.js?v=14';
-import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=14';
+import { sdf } from './park.js?v=15';
+import { Bot } from './bot.js?v=15';
+import { POINTS, FINISH, hitBy } from './course.js?v=15';
+import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=15';
+import { TUNE } from './skater.js?v=15';
+import { ARMS, KINDS, paceOf } from './arms.js?v=15';
+import { Builder, PIECES, MOST } from './build.js?v=15';
+import { Balls } from './balls.js?v=15';
+import { WALK } from './foot.js?v=15';
+import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=15';
 const { min, max, abs, hypot, random, atan2, ceil, floor, PI } = Math, clamp = (v, a, b) => max(a, min(b, v)), V = () => new Vector3(), UP = new Vector3(0, 1, 0), bell = () => (random() + random() + random() - 1.5) / 1.5;
 export const GAMES = {
   free: { name: 'Free skate', what: 'The whole park to yourself. Find every trick.', brief: 'The whole park to yourself' },
@@ -15,10 +17,10 @@ export const GAMES = {
   tag: { name: 'Tag', what: 'One rider is it. Get close to pass it on. Least time as it wins.', brief: 'Least time as it wins' },
   blast: { name: 'Battle', what: 'Pistols, bows and swords. Knock the others off their boards, first to 7 wins.', brief: 'Pistols, bows and swords, first to 7' },
   snow: { name: 'Snowboard', what: 'Race down the mountain. Speed gates give you a boost, first to the bottom wins.', brief: 'First to the bottom wins' },
-  sandbox: { name: 'Snow sandbox', what: 'The whole mountain to yourself. Build your own kickers and rails, then ride them.', brief: 'Build jumps and rails, ride them' },
+  sandbox: { name: 'Sandbox', what: 'Do anything. Build jumps, add riders, grab weapons, throw balls, turn gravity down.', brief: 'Build, riders, weapons, moon gravity' },
   race: { name: 'Points race', what: 'Three laps through the gates. Gates and tricks both score, highest points wins.', brief: 'Gates and tricks, highest points wins' },
 };
-const WHEELS = { drag: TUNE.drag, wind: TUNE.wind, top: TUNE.top }, SNOW = { drag: 0.02, wind: 0.0078, top: 18.5 };      // how the board rolls, and how it slides
+const BASE = { gravity: TUNE.gravity, pushGain: TUNE.pushGain, maxRoll: TUNE.maxRoll, cruise: TUNE.cruise, kick: TUNE.kick }, WHEELS = { ...BASE, drag: TUNE.drag, wind: TUNE.wind, top: TUNE.top }, SNOW = { ...BASE, drag: 0.02, wind: 0.0078, top: 18.5 }, FAST = { pushGain: 2.7, maxRoll: 18, cruise: 13, kick: 5.5, top: 23 }, MOON = 3, FEET = WALK.gravity;      // how the board rolls, and how it slides
 const CAMP = -14;      // where the sandbox starts: just below the brow, so you see what you build
 export const NAMES = ['Biscuit', 'Pepper', 'Moss'];
 export const GATES = [[22, 13], [6, 12.5], [-14, 14], [-15, 22], [4, 21.5], [17, 22], [36, 25], [39, 42], [54, 43.5], [57, 24], [54, 13], [38, 13]].map(([x, z], i, a) => { const [px, pz] = a[(i + a.length - 1) % a.length], [nx, nz] = a[(i + 1) % a.length], l = hypot(nx - px, nz - pz); return { x, z, fx: (nx - px) / l, fz: (nz - pz) / l }; });
@@ -28,22 +30,26 @@ const mid = (r, out) => out.copy(r.s.pos).lerp(r.s.headW, 0.62);
 const time = t => { t = max(0, ceil(t - 1e-6)); return `${floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }, stamp = (t, n = 1) => `${floor(t / 60)}:${(n ? (floor(t * 10) / 10 % 60).toFixed(1) : String(floor(t % 60))).padStart(n ? 4 : 2, '0')}`, C = V(), D = V(), E = V(), P = V();
 
 export class Modes {
-  constructor(skater, { bots = 3, place } = {}) { this.you = { you: true, name: 'You', s: skater }; this.count = bots; this.place = place || (at => skater.reset(at)); this.game = 'free'; this.phase = 'off'; this.riders = [this.you]; this.shots = []; this.out = []; this.point = null; this.goal = ''; this.clock = ''; this.t = 0; this.records = {}; this.moving = 0; this.builder = new Builder(); }
+  constructor(skater, { bots = 3, place } = {}) { this.you = { you: true, name: 'You', s: skater }; this.count = bots; this.place = place || (at => skater.reset(at)); this.game = 'free'; this.phase = 'off'; this.riders = [this.you]; this.shots = []; this.out = []; this.point = null; this.goal = ''; this.clock = ''; this.t = 0; this.records = {}; this.moving = 0; this.builders = { hill: new Builder('hill'), park: new Builder('park') }; this.where = 'hill'; this.moon = this.fast = false; this.balls = new Balls(); }
+  get builder() { return this.builders[this.where]; }
+  get where() { return this.at; } set where(w) { if (this.at) this.builder.show(false); this.at = w; }
   get on() { return this.game !== 'free'; }
-  get snowy() { return this.game === 'snow' || this.game === 'sandbox'; }
+  get snowy() { return this.game === 'snow' || this.game === 'sandbox' && this.where === 'hill'; }
+  // how heavy and how quick everything is right now
+  feel() { Object.assign(TUNE, this.snowy ? SNOW : WHEELS); WALK.gravity = FEET; if (this.game !== 'sandbox') return; if (this.fast) Object.assign(TUNE, FAST, { drag: TUNE.drag * 0.6, wind: TUNE.wind * 0.5 }); if (this.moon) { TUNE.gravity = MOON; WALK.gravity = MOON * 1.1; } }
   say(big, small, tone, quiet) { this.out.push({ type: 'say', big, small, tone, quiet }); }
   noise(name, power = 0.7) { this.out.push({ type: 'noise', name, power }); }
   start(game) {
-    this.game = GAMES[game] ? game : 'free'; this.shots.length = 0; this.point = null; this.goal = this.clock = ''; this.builder.show(this.game === 'sandbox'); this.lock = null; if (this.game !== 'blast') { this.you.weapon = null; this.you.draw = 0; } if (!this.on) { this.phase = 'off'; this.riders = [this.you]; Object.assign(TUNE, WHEELS); return; } const snow = this.snowy, alone = game === 'obby' || game === 'sandbox'; Object.assign(TUNE, snow ? SNOW : WHEELS); if (!alone && !snow) grid(); Object.assign(this, { cp: 0, falls: 0, hurtT: 0 });
+    this.game = GAMES[game] ? game : 'free'; this.shots.length = 0; this.point = null; this.goal = this.clock = ''; this.builder.show(false); this.balls.clear(); this.lock = null; if (this.game !== 'blast') { this.you.weapon = null; this.you.draw = 0; } if (!this.on) { this.phase = 'off'; this.riders = [this.you]; this.feel(); return; } const snow = this.snowy, alone = game === 'obby' || game === 'sandbox'; this.feel(); if ((!alone || game === 'sandbox') && !snow) grid(); if (game === 'sandbox') this.builder.show(true); Object.assign(this, { cp: 0, falls: 0, hurtT: 0 });
     if (!alone) this.bots ||= NAMES.map(n => { const b = new Bot(n); return { name: n, bot: b, s: b.s }; }); this.riders = alone ? [this.you] : [this.you, ...this.bots.slice(0, this.count)];
-    this.riders.forEach((r, i) => { const [x, z, yaw, y = 0] = game === 'obby' ? [POINTS[0].x, POINTS[0].z, POINTS[0].yaw, POINTS[0].y] : game === 'sandbox' ? [midX(CAMP), CAMP, downAt(CAMP), snowY(midX(CAMP), CAMP)] : snow ? (u => [midX(4) + u, 4, 0, snowY(midX(4) + u, 4)])([-0.7, 0.7, -2.1, 2.1][i]) : START[game][i]; Object.assign(r, { i, time: 0, ko: 0, far: 0, boost: 0, hits: HITS, shield: 0, cool: 0, gate: 0, lap: 0, pts: 0, done: 0, off: 0, thinkT: 0, aimT: 0, aimAt: null, down: false, immune: 0, weapon: game === 'blast' ? r.bot ? KINDS[(i + 2) % 3] : KINDS.includes(r.weapon) ? r.weapon : 'gun' : null, draw: 0, swing: null, guard: 0, leapT: 0, foe: null }); if (r.bot) { r.bot.lane = snow ? [0, 1.6, -1.8, 0.2][i] : null; r.bot.place(x, z, yaw, 0, y); r.bot.show = 0.6; r.bot.waiting = true; r.bot.point = null; } else this.place({ x, y, z, yaw }); });
+    this.riders.forEach((r, i) => { const [x, z, yaw, y = 0] = game === 'obby' ? [POINTS[0].x, POINTS[0].z, POINTS[0].yaw, POINTS[0].y] : game === 'sandbox' && !snow ? START.tag[0] : game === 'sandbox' ? [midX(CAMP), CAMP, downAt(CAMP), snowY(midX(CAMP), CAMP)] : snow ? (u => [midX(4) + u, 4, 0, snowY(midX(4) + u, 4)])([-0.7, 0.7, -2.1, 2.1][i]) : START[game][i]; Object.assign(r, { i, time: 0, ko: 0, far: 0, boost: 0, hits: HITS, shield: 0, cool: 0, gate: 0, lap: 0, pts: 0, done: 0, off: 0, thinkT: 0, aimT: 0, aimAt: null, down: false, immune: 0, weapon: game === 'blast' ? r.bot ? KINDS[(i + 2) % 3] : KINDS.includes(r.weapon) ? r.weapon : 'gun' : null, draw: 0, swing: null, guard: 0, leapT: 0, foe: null }); if (r.bot) { r.bot.lane = snow ? [0, 1.6, -1.8, 0.2][i] : null; r.bot.place(x, z, yaw, 0, y); r.bot.show = 0.6; r.bot.waiting = true; r.bot.point = null; } else this.place({ x, y, z, yaw }); });
     this.phase = 'count'; this.fell = false; this.since = 0; this.t = 0; this.beat = 4; this.end = null; this.it = null; this.finished = 0; if (game === 'tag') this.it = this.riders[1 + floor(random() * (this.riders.length - 1))];
-    if (game === 'sandbox') { this.phase = 'go'; this.you.s.score = 0; this.goal = GAMES.sandbox.name; this.say('Snow sandbox', 'Build it, then ride it'); }      // nothing to win, so nothing to wait for
+    if (game === 'sandbox') { this.phase = 'go'; this.you.s.score = 0; this.goal = GAMES.sandbox.name; this.say('Sandbox', snow ? 'The mountain. Do anything' : 'The park. Do anything'); }      // nothing to win, so nothing to wait for
   }
   stop() { this.start('free'); }
   // put someone who fell or pressed restart back on open ground nearby
   respawn(r = this.you) { if (this.snowy) { this.fell = false; if (r.bot) return r.bot.back(); const z = this.game === 'sandbox' ? min(CAMP, (r.s.off ? r.s.headW : r.s.pos).z + 45) : min(4, r.s.pos.z), x = midX(z); this.place({ x, y: snowY(x, z) + 0.03, z, yaw: downAt(z), speed: this.phase === 'go' ? 3 : 0 }); return; } if (this.game === 'obby') { const c = POINTS[this.cp]; this.fell = false; this.hurtT = 0; this.place({ x: c.x, y: c.y, z: c.z, yaw: c.yaw }); return; } const p = r.s.pos, i = nearest(p.x, p.z), x = cx(i), z = cz(i); let yaw = r.s.yaw + (r.s.roomYaw || 0); if (this.game === 'race') { const g = GATES[r.gate]; yaw = atan2(-(g.x - x), -(g.z - z)); } r.bot ? r.bot.place(x, z, yaw) : this.place({ x, z, yaw }); }
-  rows() { if (this.game === 'sandbox') return [{ name: 'Score', val: this.you.s.score.toLocaleString('en'), you: true }, { name: 'Best', val: this.you.s.best.toLocaleString('en') }, { name: 'Built', val: `${this.builder.list.length} of ${MOST}` }]; if (this.game === 'snow') return [...this.riders].sort((a, b) => (a.done || 9) - (b.done || 9) || b.far - a.far).map((r, i) => ({ name: r.name, you: !!r.you, val: r.done ? stamp(r.time) : `${max(0, Math.round(FINISH2.s - r.far))} m` })); if (this.game === 'obby') return [{ name: 'Checkpoint', val: `${this.cp} of ${POINTS.length - 1}`, you: true }, { name: 'Falls', val: String(this.falls) }, { name: 'Best', val: this.records.obby ? stamp(this.records.obby) : 'None yet' }]; const list = [...this.riders]; if (this.game === 'tag') list.sort((a, b) => a.time - b.time); else if (this.game === 'blast') list.sort((a, b) => b.ko - a.ko || b.hits - a.hits); else list.sort((a, b) => this.points(b) - this.points(a)); return list.map(r => ({ name: r.name, you: !!r.you, hot: r === this.it, val: this.game === 'tag' ? `${r.time.toFixed(0)} s` : this.game === 'blast' ? `${r.ko}` : this.points(r).toLocaleString('en') })); }
+  rows() { if (this.game === 'sandbox') return [{ name: 'Score', val: this.you.s.score.toLocaleString('en'), you: true }, { name: 'Best', val: this.you.s.best.toLocaleString('en') }, { name: 'Built', val: `${this.builder.list.length} of ${MOST}` }, ...(this.riders.some(r => r.ko) ? this.riders.map(r => ({ name: r.you ? 'Your knock-offs' : r.name, val: String(r.ko) })) : [])]; if (this.game === 'snow') return [...this.riders].sort((a, b) => (a.done || 9) - (b.done || 9) || b.far - a.far).map((r, i) => ({ name: r.name, you: !!r.you, val: r.done ? stamp(r.time) : `${max(0, Math.round(FINISH2.s - r.far))} m` })); if (this.game === 'obby') return [{ name: 'Checkpoint', val: `${this.cp} of ${POINTS.length - 1}`, you: true }, { name: 'Falls', val: String(this.falls) }, { name: 'Best', val: this.records.obby ? stamp(this.records.obby) : 'None yet' }]; const list = [...this.riders]; if (this.game === 'tag') list.sort((a, b) => a.time - b.time); else if (this.game === 'blast') list.sort((a, b) => b.ko - a.ko || b.hits - a.hits); else list.sort((a, b) => this.points(b) - this.points(a)); return list.map(r => ({ name: r.name, you: !!r.you, hot: r === this.it, val: this.game === 'tag' ? `${r.time.toFixed(0)} s` : this.game === 'blast' ? `${r.ko}` : this.points(r).toLocaleString('en') })); }
   points(r) { return Math.round(r.pts + r.s.score); }
 
   update(dt) {
@@ -67,9 +73,31 @@ export class Modes {
   // speed gates: go between the poles
   boosts(r) { const s = r.s, p = s.pos; r.boost -= this.dt; if (s.off || r.boost > 0) return; for (const g of BOOSTS) if (abs(p.z - g.z) < 0.9 && abs(p.x - g.x) < g.w + 0.2 && p.y < g.y + 3.4) { r.boost = 1; s.vel.setLength(min(TUNE.top, s.speed + 3)); if (r.you) { this.noise('gate'); this.out.push({ type: 'boost', g }); } } }
   astray(r) { const p = r.s.off ? r.s.headW : r.s.pos; if (abs(p.x - midX(p.z)) < wide(p.z) + 15 && p.y > snowY(p.x, p.z) - 3) return false; this.respawn(r); if (r.you) this.say('Off the run', 'Back to the middle', '#f0553a'); return true; }
-  // the sandbox: no clock and nobody else. At the bottom you are taken back up
+  // ------------------------------------------------------------ the sandbox: anything goes
+  // one more rider to play with. They come in the order the pictures of them are kept
+  join() {
+    this.bots ||= NAMES.map(n => { const b = new Bot(n); return { name: n, bot: b, s: b.s }; }); const i = this.riders.length, r = this.bots[i - 1]; if (!r || i > this.count) return null; const s = this.you.s, p = s.off ? s.headW : s.pos, snow = this.snowy;
+    Object.assign(r, { i, time: 0, ko: 0, far: 0, boost: 0, hits: HITS, shield: 2, cool: 0, down: false, thinkT: 0, aimT: 1, aimAt: null, weapon: null, draw: 0, swing: null, guard: 0, leapT: 0, foe: null, padT: 0, done: 0 }); const b = r.bot; b.waiting = false; b.point = null; b.show = 1; b.pace = 5; b.lane = snow ? [0, 1.8, -2, 0.4][i] : null; b.d.blade = null;
+    if (snow) { const z = min(-4, p.z - 5 - i * 1.5), x = midX(z) + b.lane; b.place(x, z, downAt(z), min(6, s.speed), snowY(x, z) + 0.03); } else { const a = s.yaw + (s.roomYaw || 0) + (i - 2) * 0.5, k = nearest(p.x - Math.sin(a) * 6, p.z - Math.cos(a) * 6); b.place(cx(k), cz(k), a + PI); b.goal = { x: p.x, z: p.z }; }
+    this.riders.push(r); this.out.push({ type: 'fx', e: { type: 'blink' }, r }); return r;
+  }
+  leave() { const n = this.riders.length - 1; this.riders = [this.you]; return n; }
+  // what the others do when nothing is going on: stay near you and show off
+  hang(r, dt) {
+    const you = this.you.s, p = you.off ? you.headW : you.pos, b = r.bot, s = r.s; if (r.weapon) { if (b.lane == null) return; } else { b.show = 1; b.point = null; }
+    if (b.lane != null) { const gap = p.z - s.pos.z; if (abs(gap) > 70 && !s.off) { const z = max(-(FINISH2.s + 20), min(CAMP, p.z + (gap > 0 ? 9 : -13) + r.i)), x = midX(z) + b.lane; b.place(x, z, downAt(z), you.speed, snowY(x, z) + 0.03); this.out.push({ type: 'fx', e: { type: 'blink' }, r }); return; } if (s.off) return; const want = max(0, you.speed + clamp(6 - gap * 0.5, -9, 6)); b.waiting = want < 0.5; if (s.speed > want) { s.vel.multiplyScalar(1 - min(0.9, dt * 1.6)); if (b.waiting && s.grounded && s.speed < 1.5) s.vel.multiplyScalar(0); } else if (s.supported && s.speed > 3) s.vel.addScaledVector(D.copy(s.vel).normalize(), dt * 2); return; }
+    r.thinkT -= dt; b.pace = 4.6 + min(2, s.pos.distanceTo(p) * 0.1); if (r.thinkT <= 0 || hypot(s.pos.x - b.goal.x, s.pos.z - b.goal.z) < 1.5) { r.thinkT = 4 + random() * 3; const a = random() * 6.28, d = 4 + random() * 7, k = nearest(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d); b.goal = k < 0 ? { x: 30, z: 18 } : { x: cx(k), z: cz(k) }; }
+  }
+  // speed pads and trampolines
+  pads(r) {
+    const s = r.s; r.padT = (r.padT || 0) - this.dt; if (r.padT > 0 || s.tumble) return; const p = s.off ? s.headW : s.pos, low = p.y - (s.off ? 0.82 : 0.12); for (const k of this.builder.list) { if (!PIECES[k.kind].pad) continue; const dx = p.x - k.x, dz = p.z - k.z, f = -dx * Math.sin(k.yaw) - dz * Math.cos(k.yaw), u = dx * Math.cos(k.yaw) - dz * Math.sin(k.yaw), up = low - this.builder.site.Y(p.x, p.z); if (up > 0.28 || up < -0.5) continue;
+      if (k.kind === 'tramp') { if (hypot(f - k.len / 2, u) > 1.3) continue; const v = s.off ? s.foot.v : s.vel, go = this.moon ? 6 : 8.6; r.padT = 0.35; if (s.off) { v.y = go; s.foot.grounded = false; } else { D.set(0, go - v.y, 0); s.knock(D); s.sure = true; } if (r.you) { this.noise('bounce', 1); this.out.push({ type: 'spring', p: k }); } }
+      else if (!s.off && f > -0.1 && f < k.len + 0.1 && abs(u) < k.w / 2) { r.padT = 0.8; D.copy(s.speed > 0.4 ? s.vel : s.dir).normalize(); s.vel.addScaledVector(D, min(6, max(0, TUNE.top + 3 - s.speed))); if (r.you) { this.noise('gate'); this.out.push({ type: 'zoom', p: k }); } } }
+  }
+  // no clock and nothing to win. At the bottom of the mountain you are taken back up
   sandbox(dt) {
-    const r = this.you, s = r.s, z = (s.off ? s.headW : s.pos).z; this.clock = ''; this.goal = GAMES.sandbox.name; if (z < -(FINISH2.s + 26)) { this.fell = false; this.place({ x: midX(CAMP), y: snowY(midX(CAMP), CAMP), z: CAMP, yaw: downAt(CAMP) }); this.say('Back to the top', ''); this.noise('gate'); return; } this.boosts(r); this.astray(r);
+    const r = this.you, s = r.s, z = (s.off ? s.headW : s.pos).z, snow = this.snowy; this.clock = ''; this.goal = this.moon ? 'Moon gravity' : this.fast ? 'Super speed' : GAMES.sandbox.name; if (r.weapon) this.goal = r.down ? 'Knocked off' : `${r.hits} ${r.hits === 1 ? 'hit' : 'hits'} left`; this.fight(dt); for (const q of this.riders) { this.pads(q); if (q.bot) this.hang(q, dt); }
+    this.balls.step(dt, this.riders, off, (what, b, power, q) => { const near = 1 - b.p.distanceTo(s.pos) / 22; if (what === 'knock') this.strike(q, b.by, b.r > 0.5 ? 2 : 1, C.copy(b.v).normalize(), 2.6 + b.r * 2, b.p); else if (near > 0) this.noise('bounce', power * near); }); if (!snow) return; if (z < -(FINISH2.s + 26)) { this.fell = false; this.place({ x: midX(CAMP), y: snowY(midX(CAMP), CAMP), z: CAMP, yaw: downAt(CAMP) }); this.say('Back to the top', ''); this.noise('gate'); return; } for (const q of this.riders) { this.boosts(q); this.astray(q); }
   }
   snow(dt) {
     const { riders, you } = this; this.clock = stamp(you.done ? you.time : this.t, 0); const lead = max(...riders.map(r => r.far));
@@ -114,8 +142,8 @@ export class Modes {
   pass(r, why) { const was = this.it; was.immune = 2.5; this.it = r; r.wait = 1.4; r.prey = null; r.thinkT = 0; this.since = this.t; this.noise('tag'); this.out.push({ type: 'tag', r }); if (r.you) this.say('You\u2019re it', why || `${was.name} got you`, '#f0553a'); else if (was.you) this.say('Got it', `${r.name} is it now. Go`, '#f5b02e'); else this.say(`${r.name} is it`, '', null, true); }
 
   // ------------------------------------------------------------ the battle: pistols, bows and swords
-  get armed() { return this.game === 'blast' && this.phase === 'go'; }
-  gear(r, kind) { if (!ARMS[kind]) return; r.weapon = kind; r.draw = 0; r.swing = null; r.cool = max(r.cool || 0, 0.15); }
+  get armed() { return (this.game === 'blast' || this.game === 'sandbox') && this.phase === 'go'; }
+  gear(r, kind) { if (kind && !ARMS[kind]) return; if (!kind) { r.weapon = null; r.draw = 0; r.swing = null; return; } r.weapon = kind; r.draw = 0; r.swing = null; r.cool = max(r.cool || 0, 0.15); }
   blast(dt) {
     const { riders, you } = this; this.clock = time(180 - this.t); this.goal = you.down ? 'Knocked off' : you.shield > 0 ? 'Shield up' : `${you.hits} ${you.hits === 1 ? 'hit' : 'hits'} left`; this.fight(dt);
     this.point = null; if (this.t >= 180 || riders.some(r => r.ko >= FIRST_TO)) { const best = riders.reduce((a, b) => b.ko > a.ko ? b : a); this.finish(best, best.you ? `${best.ko} knock-offs` : `You got ${you.ko}`); }
@@ -123,7 +151,7 @@ export class Modes {
   // everything armed riders do, wherever they are
   fight(dt) {
     for (const r of this.riders) {
-      r.cool -= dt; r.leapT = max(0, (r.leapT || 0) - dt); r.guard = max(0, (r.guard || 0) - dt); r.shield = max(0, r.shield - dt); if (r.down) { r.down += dt; if (!r.s.off || r.down > 7) { r.down = false; r.hits = HITS; r.shield = 2.5; if (r.bot) this.gear(r, KINDS[(KINDS.indexOf(r.weapon) + 1) % 3]); } }
+      r.cool -= dt; r.leapT = max(0, (r.leapT || 0) - dt); r.guard = max(0, (r.guard || 0) - dt); r.shield = max(0, r.shield - dt); if (r.down) { r.down += dt; if (!r.s.off || r.down > 7) { r.down = false; r.hits = HITS; r.shield = 2.5; if (r.bot && r.weapon) this.gear(r, KINDS[(KINDS.indexOf(r.weapon) + 1) % 3]); } }
       if (r.hits < HITS && !r.down) { r.heal = (r.heal || 0) + dt; if (r.heal > 7) { r.heal = 0; r.hits++; } }
       if (r.swing != null) { r.swing += dt; if (r.swing > 0.09 && r.swing < 0.24) this.cut(r); if (r.swing > 0.36) r.swing = null; }
       if (r.bot && r.weapon) this.duel(r, dt);
@@ -132,7 +160,7 @@ export class Modes {
   // one of the others, picking somebody and going for them
   duel(r, dt) {
     const b = r.bot, p = r.s.pos, kind = r.weapon; r.thinkT -= dt; r.aimT -= dt;
-    if (r.thinkT <= 0 || !r.foe || r.foe.down) { r.thinkT = 2.5 + random() * 2; let far = 1e9; r.foe = null; for (const q of this.riders) if (q !== r && !q.down) { const d = q.s.pos.distanceTo(p) * (0.7 + random() * 0.7); if (d < far) { far = d; r.foe = q; } } const f = r.foe?.s.pos || p, a = random() * 6.28, R = kind === 'bow' ? 8 + random() * 5 : 5 + random() * 5; if (b.lane == null) b.goal = { x: f.x + Math.cos(a) * R, z: f.z + Math.sin(a) * R }; }
+    if (r.thinkT <= 0 || !r.foe || r.foe.down) { r.thinkT = 2.5 + random() * 2; let far = 1e9; r.foe = null; for (const q of this.riders) if (q !== r && !q.down && q.weapon) { const d = q.s.pos.distanceTo(p) * (0.7 + random() * 0.7); if (d < far) { far = d; r.foe = q; } } const f = r.foe?.s.pos || p, a = random() * 6.28, R = kind === 'bow' ? 8 + random() * 5 : 5 + random() * 5; if (b.lane == null) b.goal = { x: f.x + Math.cos(a) * R, z: f.z + Math.sin(a) * R }; }
     b.pace = 4.8; b.show = 0.5; const f = r.foe; b.point = null; if (!f || r.s.off || f.down) { r.draw = 0; return; } mid(f, C); this.muzzle(r, P); const d = C.distanceTo(P); (r.aimAt ||= V()).subVectors(C, P).normalize(); b.point = r.aimAt; b.d.blade = kind === 'sword' ? r : null; b.d.fist = true;
     if (kind === 'sword') { if (b.lane == null) { b.goal = { x: f.s.pos.x + f.s.vel.x * 0.3, z: f.s.pos.z + f.s.vel.z * 0.3 }; b.pace = 6.4; } if (d < 2 && r.aimT <= 0 && this.swing(r, r.aimAt)) r.aimT = 1.2 + random(); return; }
     if (d > 26 || !this.sees(P, C)) { r.aimT = max(r.aimT, 0.35); r.draw = max(0, r.draw - dt * 2); return; }
@@ -154,21 +182,22 @@ export class Modes {
   }
   fly(dt) {
     for (const k of this.shots) { k.t += dt; const a = ARMS[k.kind]; k.v.y -= a.fall * dt; const L = k.v.length() * dt, n = ceil(L / 0.2);
-      for (let i = 0; i < n && !k.dead; i++) { k.p.addScaledVector(k.v, dt / n); if (sdf(k.p.x, k.p.y, k.p.z) < 0.04) { k.dead = true; const near = 1 - k.p.distanceTo(this.you.s.pos) / 20; if (near > 0) this.noise('thud', near * 0.5); this.out.push({ type: 'stuck', p: k.p.clone(), v: k.v.clone(), kind: k.kind, r: k.r }); break; }
+      for (let i = 0; i < n && !k.dead; i++) { k.p.addScaledVector(k.v, dt / n); if (this.balls.list.length && this.balls.hit(k.p, k.v, k.kind === 'bow' ? 0.3 : 0.2, k.r)) { k.dead = true; this.noise('bounce', 0.8); break; } if (sdf(k.p.x, k.p.y, k.p.z) < 0.04) { k.dead = true; const near = 1 - k.p.distanceTo(this.you.s.pos) / 20; if (near > 0) this.noise('thud', near * 0.5); this.out.push({ type: 'stuck', p: k.p.clone(), v: k.v.clone(), kind: k.kind, r: k.r }); break; }
         for (const r of this.riders) { if (r === k.r) continue; const d = off(r, k.p); if (r.guard > 0 && d < 0.95) { k.r = r; k.t = 0; const back = this.pick(r, k.p, D.copy(k.v).negate().normalize(), 0.9); if (back) D.subVectors(mid(back, C), k.p).normalize(); k.v.copy(D).multiplyScalar(a.speed); this.noise('clang'); this.out.push({ type: 'clang', p: k.p.clone() }); break; }      // a swung sword knocks shots back
           if (d < 0.4) { k.dead = true; this.strike(r, k.r, k.hurt, C.copy(k.v).normalize(), a.push * (0.7 + 0.3 * k.hurt), k.p); break; } } } if (k.t > a.life || k.p.y < -40) k.dead = true; }
     this.shots = this.shots.filter(k => !k.dead);
   }
   // ---- swords
   swing(r, dir) { if (!this.armed || r.weapon !== 'sword' || r.cool > 0 || r.down) return false; r.cool = ARMS.sword.cool; r.shield = 0; r.swing = 0; r.guard = 0.26; r.way = -(r.way || -1); r.cutHit = []; (r.cutAt ||= V()).copy(dir); const near = 1 - r.s.pos.distanceTo(this.you.s.pos) / 16; if (near > 0) this.noise('swing', r.you ? 0.7 : near * 0.4); return true; }
-  cut(r) { const a = ARMS.sword; T3.copy(r.s.headW).addScaledVector(UP, -0.25); for (const q of this.riders) { if (q === r || q.down || r.cutHit.includes(q)) continue; mid(q, C).sub(T3); const d = C.length(); if (d > a.reach || (d > 0.7 && C.dot(r.cutAt) / d < 0.45)) continue; r.cutHit.push(q); this.strike(q, r, a.hurt, C.setY(0).normalize(), a.push); } }
+  cut(r) { const a = ARMS.sword; T3.copy(r.s.headW).addScaledVector(UP, -0.25); for (const b of this.balls.list) { C.subVectors(b.p, T3); const d = C.length(); if (d < a.reach + b.r && C.dot(r.cutAt) > d * 0.3 && !(b.by === r && b.age < 0.3)) { b.v.copy(r.cutAt).multiplyScalar(11 * min(1, 0.5 / b.r)).setY(3); b.by = r; b.age = 0; this.noise('bounce', 1); } } for (const q of this.riders) { if (q === r || q.down || r.cutHit.includes(q)) continue; mid(q, C).sub(T3); const d = C.length(); if (d > a.reach || (d > 0.7 && C.dot(r.cutAt) / d < 0.45)) continue; r.cutHit.push(q); this.strike(q, r, a.hurt, C.setY(0).normalize(), a.push); } }
   // jump at somebody: how a sword catches a rider who is rolling away
   leap(r, dir) { if (!this.armed || r.leapT > 0 || r.down || r.s.off || !r.s.supported) return false; const q = this.pick(r, r.s.headW, dir, ARMS.sword.cone); r.leapT = 1.1; if (q) { mid(q, C).sub(r.s.pos).setY(0); C.addScaledVector(q.s.vel, 0.3); } else C.copy(dir).setY(0).normalize().multiplyScalar(3); const d = C.length(); if (d < 0.1) return false; C.multiplyScalar(clamp(d * 2.2, 3, 7.5) / d); D.copy(r.s.vel).setY(0); C.sub(D.multiplyScalar(0.8)); if (C.length() > 9) C.setLength(9); C.y = 2.1; r.s.knock(C); r.s.sure = true; if (r.you) this.noise('swing', 0.9); return true; }
   // a real blade in a real hand: did it pass through anybody?
-  slice(r, a, b, dir) { for (const q of this.riders) { if (q === r || q.down || (q.sliced || 0) > this.moving) continue; for (let i = 0; i <= 6; i++) { T4.lerpVectors(a, b, i / 6); if (off(q, T4) < 0.46) { q.sliced = this.moving + 0.45; this.strike(q, r, ARMS.sword.hurt, dir, ARMS.sword.push, T4); return q; } } } return null; }
+  slice(r, a, b, dir) { for (const o of this.balls.list) for (let i = 0; i <= 5; i++) if (o.held == null && !(o.by === r && o.age < 0.25) && T4.lerpVectors(a, b, i / 5).distanceTo(o.p) < o.r + 0.08) { o.v.addScaledVector(dir, 12 * min(1, 0.45 / o.r)).y += 2.5; o.by = r; o.age = 0; this.noise('bounce', 1); return o; } for (const q of this.riders) { if (q === r || q.down || (q.sliced || 0) > this.moving) continue; for (let i = 0; i <= 6; i++) { T4.lerpVectors(a, b, i / 6); if (off(q, T4) < 0.46) { q.sliced = this.moving + 0.45; this.strike(q, r, ARMS.sword.hurt, dir, ARMS.sword.push, T4); return q; } } } return null; }
   // somebody is hit, whatever by
   strike(q, r, hurt, dir, push, at) {
-    if (q.down) return; D.copy(dir).multiplyScalar(push); D.y = max(D.y, 0) + push * 0.32; const N = dir.clone().setY(0); if (N.lengthSq() < 1e-4) N.copy(UP); else N.normalize(); q.s.knock(D); if (q.shield > 0) { this.noise('clang', 0.5); return; }
+    if (q.down) return; if (this.game === 'sandbox' && r.you && r.weapon && q.bot && !q.weapon) { this.gear(q, KINDS[floor(random() * 3)]); this.say(`${q.name} fights back`, '', null, true); }      // leave them alone and they leave you alone
+    D.copy(dir).multiplyScalar(push); D.y = max(D.y, 0) + push * 0.32; const N = dir.clone().setY(0); if (N.lengthSq() < 1e-4) N.copy(UP); else N.normalize(); q.s.knock(D); if (q.shield > 0) { this.noise('clang', 0.5); return; }
     q.hits -= hurt; q.heal = 0; this.out.push({ type: 'hit', r: q, by: r, p: (at || mid(q, C)).clone() }); if (q.you) this.noise('hurt'); else if (r.you) this.noise('hit');
     if (q.hits <= 0) { q.down = 0.01; r.ko++; q.s.crash('shot', 6, N); if (r.you) this.say('Knocked off', `${q.name}. That\u2019s ${r.ko}`, '#f5b02e'); else if (q.you) this.say('Knocked off', `${r.name} got you`, '#f0553a'); }
   }

@@ -1,8 +1,8 @@
 // What the weapons look like, in hands and in the air. arms.js and modes.js say what they do.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, tint, box, rod, ball } from './geo.js?v=14';
-import { sdf } from './park.js?v=14';
-import { ARMS } from './arms.js?v=14';
+import { INK, merge, tint, box, rod, ball } from './geo.js?v=15';
+import { sdf } from './park.js?v=15';
+import { ARMS } from './arms.js?v=15';
 const V = THREE.Vector3, UP = new V(0, 1, 0), FWD = new V(0, 0, -1), A = new V(), B = new V(), C = new V(), D = new V(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), M = new THREE.Matrix4(), ZERO = new V(), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const bare = g => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; }, flatten = g => { g = bare(g); g.computeVertexNormals(); return g; };
 // a side view (forward, up) pushed out sideways with soft edges

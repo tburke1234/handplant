@@ -1,7 +1,7 @@
 // The snow run: one long valley falling away towards the sunset. The ground is a formula, so it
 // is smooth everywhere; kickers, rails and tree trunks stand on it as solid things.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { plank } from './course.js?v=14';
+import { plank } from './course.js?v=15';
 const { sqrt, abs, min, max, hypot, sin, cos, exp, floor, PI, atan2 } = Math, clamp = (v, a, b) => max(a, min(b, v)), v3 = (x, y, z) => new Vector3(x, y, z), soft = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const EAST = 150;             // anything beyond this x is the mountain
 export const STRIP = { u0: -62, u1: 62, s0: -84, s1: 760 };      // the piece of mountain that is drawn: across, and down the run
@@ -26,7 +26,7 @@ export const SLABS = [], RAILS3 = [], TRUNKS = [], KICKS = [], BOOSTS = [];
 const solids = [], put = q => { solids.push(q); return q; };
 const spot = (s, u) => { const z = -s, x = midX(z) + u; return [x, snowY(x, z), z]; };
 // a kicker's front edge lies under the snow all the way across
-export function ramp(x0, z0, yaw, high = 1.15, len = 6.5, w = 4.6) { const n = 9, look = { c1: '#ffffff', c2: '#4fb8b8', thick: 1.7, ramp: true }, at = t => { const z = z0 - len * t * cos(yaw), x = x0 - len * t * sin(yaw); let low = 0; for (let k = -4; k <= 4; k++) low = min(low, snowY(x + k / 8 * w * cos(yaw), z - k / 8 * w * sin(yaw)) - snowY(x, z)); return [x, snowY(x, z) + high * t ** 2.1 + (1 - t) ** 2 * (low - 0.05), z]; }; const row = []; for (let i = 0; i < n; i++) row.push(plank(at(i / n), at((i + 1) / n), w, look)); row.forEach((k, i) => { const mix = o => o ? k.U.map((q, j) => q + o.U[j]) : k.U; k.Ua = mix(row[i - 1]); k.Ub = mix(row[i + 1]); }); return { w, row, at: at(1), over: (x, z) => { for (const k of row) { const rx = x - k.a[0], rz = z - k.a[2], fx = k.b[0] - k.a[0], fz = k.b[2] - k.a[2], L = fx * fx + fz * fz, t = (rx * fx + rz * fz) / L; if (t >= -0.02 && t <= 1.02 && abs(rx * fz - rz * fx) / sqrt(L) < w / 2) return k.a[1] + (k.b[1] - k.a[1]) * t; } return null; } }; }
+export function ramp(x0, z0, yaw, high = 1.15, len = 6.5, w = 4.6, Y = snowY) { const n = 9, look = { c1: '#ffffff', c2: '#4fb8b8', thick: 1.7, ramp: true }, at = t => { const z = z0 - len * t * cos(yaw), x = x0 - len * t * sin(yaw); let low = 0; for (let k = -4; k <= 4; k++) low = min(low, Y(x + k / 8 * w * cos(yaw), z - k / 8 * w * sin(yaw)) - Y(x, z)); return [x, Y(x, z) + high * t ** 2.1 + (1 - t) ** 2 * (low - 0.05), z]; }; const row = []; for (let i = 0; i < n; i++) row.push(plank(at(i / n), at((i + 1) / n), w, look)); row.forEach((k, i) => { const mix = o => o ? k.U.map((q, j) => q + o.U[j]) : k.U; k.Ua = mix(row[i - 1]); k.Ub = mix(row[i + 1]); }); return { w, row, at: at(1), over: (x, z) => { for (const k of row) { const rx = x - k.a[0], rz = z - k.a[2], fx = k.b[0] - k.a[0], fz = k.b[2] - k.a[2], L = fx * fx + fz * fz, t = (rx * fx + rz * fz) / L; if (t >= -0.02 && t <= 1.02 && abs(rx * fz - rz * fx) / sqrt(L) < w / 2) return k.a[1] + (k.b[1] - k.a[1]) * t; } return null; } }; }
 function kicker(s, u, high, len = 6.5) { const k = ramp(midX(-s) + u, -s, downAt(-s - len / 2), high, len); for (const q of k.row) SLABS.push(put(q)); KICKS.push({ s: s + len, u, ...k }); }
 function pipe(s, u, len = 9) { const a = spot(s, u), z = -s - len, x = midX(z) + u, b = [x, snowY(x, z), z]; RAILS3.push({ kind: 'rail', name: 'round rail', pts: [v3(a[0], a[1] + 0.36, a[2]), v3(b[0], b[1] + 0.5, b[2])], course: true, snow: true }); }
 for (const [s, u, h] of [[70, 0.5, 1], [158, -2.6, 1.15], [236, 2.4, 1.2], [318, -1.5, 1.05], [402, 2.2, 1.25], [470, -2.4, 1.3], [556, 0.4, 1.15], [618, 2.4, 1.2]]) kicker(s, u, h);
@@ -42,6 +42,7 @@ const CELL = 4, REACH = 1.6, GRID = new Map(), key = (x, z) => floor(x / CELL) *
 const cells = (q, f) => { for (let i = floor((q.box[0] - REACH) / CELL); i <= floor((q.box[1] + REACH) / CELL); i++) for (let j = floor((q.box[2] - REACH) / CELL); j <= floor((q.box[3] + REACH) / CELL); j++) f(i * 4096 + j); };
 export const addSolid = q => cells(q, k => GRID.has(k) ? GRID.get(k).push(q) : GRID.set(k, [q])), dropSolid = q => cells(q, k => { const a = GRID.get(k), i = a ? a.indexOf(q) : -1; if (i >= 0) a.splice(i, 1); });      // the sandbox adds and removes things while you ride
 for (const q of solids) addSolid(q);
+export const placed = { n: 0 }, placedD = (x, y, z) => { let d = REACH; const c = GRID.get(key(x, z)); if (c) for (const q of c) { const k = q.d(x, y, z); if (k < d) d = k; } return d; };      // what stands in the park because you put it there
 export function hillD(x, y, z) {
   const h = snowY(x, z), e = 0.05; let d = y - h; if (d > 6) d = REACH; else { const gx = (snowY(x + e, z) - h) / e, gz = (snowY(x, z + e) - h) / e; d = min(REACH, d / sqrt(1 + gx * gx + gz * gz)); }
   const c = GRID.get(key(x, z)); if (c) for (const q of c) { const k = q.d(x, y, z); if (k < d) d = k; } return d;

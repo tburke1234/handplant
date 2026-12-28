@@ -1,7 +1,8 @@
 // What the snow run looks like. hill.js holds the same ground, kickers, rails and trees as solid things.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, tint, box, rod, ball } from './geo.js?v=14';
-import { STRIP, LONG, FINISH2, snowY, midX, wide, downAt, sunlit, PINES, KICKS, BOOSTS, RAILS3 } from './hill.js?v=14';
+import { INK, merge, tint, box, rod, ball } from './geo.js?v=15';
+import { furniture } from './built.js?v=15';
+import { STRIP, LONG, FINISH2, snowY, midX, wide, downAt, sunlit, PINES, KICKS, BOOSTS, RAILS3 } from './hill.js?v=15';
 const V = THREE.Vector3, UP = new V(0, 1, 0), { min, max, abs, sin, cos, PI, hypot, floor } = Math, DISPLAY = '"Shrikhand", "Cooper Black", serif', soft = t => { t = max(0, min(1, t)); return t * t * (3 - 2 * t); };
 export const DEEP = 0.07;      // everything is drawn this much higher than it is solid: the board sits in the snow and hands sink in a little
 const bare = g => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; }, P = (a, b, c) => new V(a, b, c), glow = (c, k, o = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), ...o });
@@ -64,11 +65,8 @@ export function buildSnow(sun, U, map, { lite = false } = {}) {
   add(merge(solid), std); add(merge(paint), outdoors(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'vec2(1.)')); const chrome = new THREE.MeshStandardMaterial({ color: '#dfe3ea', metalness: 1, roughness: 0.3 }); add(merge(steel), chrome);
   // ---- what you built in the sandbox: made again whenever it changes
   const mine = new THREE.Group(); root.add(mine); let built = -1; const rebuild = b => {
-    built = b.turn; for (const m of [...mine.children]) { m.geometry.dispose(); mine.remove(m); } if (!b.shown) return; const mk = (g, m) => { const k = new THREE.Mesh(g, m); k.receiveShadow = true; mine.add(k); }, ramps = b.list.filter(p => p.ramp).map(p => p.ramp), pipe = [], paintd = [];
-    for (const p of b.list) for (const r of p.rails) { const Q = r.pts, n = Q.length - 1, rain = p.kind === 'rainbow', hue = i => new THREE.Color().setHSL(0.02 + 0.72 * i / n, 0.85, 0.52); for (let i = 1; i <= n; i++) rain ? paintd.push(bare(rod(Q[i - 1], Q[i], 0.045, hue(i - 1), 12)), bare(ball(0.045, hue(i - 1), Q[i].x, Q[i].y, Q[i].z, 1, 1, 1, 10))) : pipe.push(rod(Q[i - 1], Q[i], 0.036), new THREE.SphereGeometry(0.036, 10, 7).translate(Q[i].x, Q[i].y, Q[i].z)); for (const k of rain ? [0.1, 0.35, 0.65, 0.9] : [0.08, 0.5, 0.92]) { const q = Q[Math.round(k * n)], g = P(q.x, snowY(q.x, q.z) - 0.2, q.z); rain ? paintd.push(bare(rod(g, q, 0.035, INK.cream, 10))) : pipe.push(rod(g, q, 0.026)); } }
-    // two pennants where you ride in: a rail seen end on is only a dot
-    for (const p of b.list) for (const s of [-1, 1]) { const c = { kicker: INK.mustard, big: INK.coral, rail: INK.aqua, rainbow: '#d8567e' }[p.kind], e = s * (p.w / 2 + 0.4), x = p.x + e * cos(p.yaw), z = p.z - e * sin(p.yaw), y = snowY(x, z), top = y + (p.kind === 'big' ? 2 : 1.6); paintd.push(bare(rod(P(x, y - 0.2, z), P(x, top, z), 0.028, INK.night, 8)), bare(ball(0.05, INK.cream, x, top + 0.02, z, 1, 1, 1, 8)), bare(tint(new THREE.CylinderGeometry(0.34, 0.34, 0.025, 3).rotateX(PI / 2).rotateZ(s * PI / 2).scale(1.15, 0.8, 1), c).rotateY(p.yaw).translate(x + s * 0.2 * cos(p.yaw), top - 0.3, z - s * 0.2 * sin(p.yaw)))); }
-    if (ramps.length) mk(kickerGeo(ramps, INK.mustard), pressed); if (pipe.length) mk(merge(pipe), chrome); if (paintd.length) mk(merge(paintd), std);
+    built = b.turn; for (const m of [...mine.children]) { m.geometry.dispose(); mine.remove(m); } if (!b.shown) return; const mk = (g, m) => { const k = new THREE.Mesh(g, m); k.receiveShadow = true; mine.add(k); }, ramps = b.list.filter(p => p.ramp).map(p => p.ramp), F = furniture(b);
+    if (ramps.length) mk(kickerGeo(ramps, INK.mustard), pressed); if (F.pipe.length) mk(merge(F.pipe), chrome); if (F.paint.length) mk(merge(F.paint), std); if (F.glow.length) mk(merge(F.glow), chev.material);
   };
   const chev = add(merge(lights), glow(INK.mustard, 1.7, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   // ---- the mountains far away: they travel with you, so they always stay far
@@ -85,5 +83,5 @@ export function buildSnow(sun, U, map, { lite = false } = {}) {
       #include <colorspace_fragment>
     }` })); fall.frustumCulled = false; fall.renderOrder = 6; root.add(fall); }
   root.visible = false; const eyeAt = new V();
-  return { root, update(modes, t, eye) { root.visible = modes.snowy; if (modes.builder.turn !== built) rebuild(modes.builder); if (!root.visible) return; eye.getWorldPosition(eyeAt); far.position.set(eyeAt.x, eyeAt.y - DEEP, eyeAt.z); fall.material.uniforms.uT.value = t; fall.material.uniforms.uC.value.copy(eyeAt); chev.material.color.set(INK.mustard).multiplyScalar(1.5 + 0.5 * sin(t * 5)); } };
+  return { root, update(modes, t, eye) { root.visible = modes.snowy; if (modes.builders.hill.turn !== built) rebuild(modes.builders.hill); if (!root.visible) return; eye.getWorldPosition(eyeAt); far.position.set(eyeAt.x, eyeAt.y - DEEP, eyeAt.z); fall.material.uniforms.uT.value = t; fall.material.uniforms.uC.value.copy(eyeAt); chev.material.color.set(INK.mustard).multiplyScalar(1.5 + 0.5 * sin(t * 5)); } };
 }

@@ -1,24 +1,24 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=14';
-import { INK } from './geo.js?v=14';
-import { Skater } from './skater.js?v=14';
-import { Driver } from './driver.js?v=14';
-import { Avatar } from './avatar.js?v=14';
-import { Hud } from './hud.js?v=14';
-import { Post } from './post.js?v=14';
-import { Sound } from './audio.js?v=14';
-import { Demo } from './demo.js?v=14';
-import { Burn } from './burn.js?v=14';
-import { Modes, GAMES } from './modes.js?v=14';
-import { PIECES } from './build.js?v=14';
-import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=14';
-import { BLADE } from './weapons.js?v=14';
-import { Stage } from './stage.js?v=14';
-import { sdf } from './park.js?v=14';
-import { SELF } from './avatar.js?v=14';
-import { SPAWN } from './park.js?v=14';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=14';
+import { buildScene } from './scene.js?v=15';
+import { INK } from './geo.js?v=15';
+import { Skater } from './skater.js?v=15';
+import { Driver } from './driver.js?v=15';
+import { Avatar } from './avatar.js?v=15';
+import { Hud } from './hud.js?v=15';
+import { Post } from './post.js?v=15';
+import { Sound } from './audio.js?v=15';
+import { Demo } from './demo.js?v=15';
+import { Burn } from './burn.js?v=15';
+import { Modes, GAMES } from './modes.js?v=15';
+import { PIECES } from './build.js?v=15';
+import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=15';
+import { BLADE } from './weapons.js?v=15';
+import { Stage } from './stage.js?v=15';
+import { sdf } from './park.js?v=15';
+import { SELF } from './avatar.js?v=15';
+import { SPAWN } from './park.js?v=15';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=15';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -44,17 +44,39 @@ let pick = store.get('pick'), firing = false, aimT = 0, armed = 0; if (!GAMES[pi
 function choose(id) { pick = id; store.set('pick', id); for (const b of $('games').children) b.setAttribute('aria-checked', b.dataset.id === id); $('what').textContent = GAMES[id].what; }
 for (const [id, k] of Object.entries(GAMES)) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.id = id; b.textContent = k.name; b.onclick = () => choose(id); $('games').append(b); }
 try { modes.records = JSON.parse(store.get('records')) || {}; } catch { /* nothing saved yet */ }
-// ---- the snow sandbox: put a piece down, take one away, clear, and keep it for next time
-const BUILD = [...Object.entries(PIECES), ['undo', { name: 'Undo', brief: 'Take the last one away' }], ['clear', { name: 'Clear', brief: 'Take everything away. Undo brings it back' }]]; try { modes.builder.load(JSON.parse(store.get('build'))); } catch { /* nothing built yet */ }
-function build(kind) {
-  if (modes.game !== 'sandbox') return; const b = modes.builder; let did = '', where = ''; if (kind === 'undo') did = { one: 'Taken away', back: 'All back again' }[b.undo()] || 'Nothing to undo'; else if (kind === 'clear') did = b.clear() ? 'All cleared' : 'Nothing to clear'; else { const r = b.ahead(kind, skater); if (r.piece) { stage.event({ type: 'built', piece: r.piece }, modes); did = PIECES[kind].name; where = r.down ? `${r.down} m down the hill` : r.side ? `Ahead, to your ${r.side > 0 ? 'right' : 'left'}` : 'Straight ahead'; } else { say('No room', r.why, '#f0553a'); hush = 1; sound?.event({ type: 'hurt', power: 0.2 }); return; } }
-  store.set('build', JSON.stringify(b.save())); say(did, where); hush = 1; sound?.event({ type: 'gate', power: 0.5 }); if (mode === 'xr') for (const s of [-1, 1]) buzz(s, 0.5, 60);
+// ---- the sandbox: build, bring riders, take a weapon, throw balls, bend the rules
+for (const [k, b] of Object.entries(modes.builders)) try { b.load(JSON.parse(store.get(k === 'hill' ? 'build' : 'build.' + k))); } catch { /* nothing built yet */ }
+if (modes.builders[store.get('where')]) modes.where = store.get('where');
+const PLACES = { hill: ['the mountain', 'Mountain'], park: ['the park', 'Park'] }, nextPlace = () => { const k = Object.keys(PLACES); return k[(k.indexOf(modes.where) + 1) % k.length]; };
+const THINGS = [
+  ...Object.entries(PIECES).map(([id, k], i) => ({ id, key: String(i + 1), name: k.name, brief: () => k.brief })),
+  { id: 'rider', key: '7', name: 'Add a rider', brief: () => modes.riders.length > modes.count ? 'Tap to send them away' : `${modes.riders.length - 1} with you now` },
+  { id: 'ball', key: '8', name: 'Beach ball', brief: () => mode === 'xr' ? 'Grab it, throw it, hit it' : 'Throw one' },
+  ...Object.entries(ARMS).map(([id, k], i) => ({ id, key: ['9', '0', 'V'][i], name: k.name, brief: () => modes.you.weapon === id ? 'Pick again to put it away' : k.brief, on: () => modes.you.weapon === id })),
+  { id: 'moon', key: 'L', name: 'Moon gravity', brief: () => modes.moon ? 'On' : 'Jump really high', on: () => modes.moon },
+  { id: 'fast', key: 'P', name: 'Super speed', brief: () => modes.fast ? 'On' : 'Go much faster', on: () => modes.fast },
+  { id: 'where', key: 'N', name: () => `Go to ${PLACES[nextPlace()][0]}`, brief: () => 'Same toys, new place' },
+  { id: 'undo', key: 'Z', name: 'Undo', brief: () => 'Take the last piece away' }, { id: 'clear', key: 'K', name: 'Clear', brief: () => 'Take everything away. Undo brings it back' },
+], nameOf = t => typeof t.name === 'function' ? t.name() : t.name;
+const TOOLS = { blast: Object.entries(ARMS).map(([id, k], i) => ({ id, key: String(i + 1), name: k.name, on: () => modes.you.weapon === id })), sandbox: THINGS };
+const tell = (big, small, good = true) => { say(big, small, good ? undefined : '#f0553a'); hush = 1; sound?.event({ type: good ? 'gate' : 'hurt', power: good ? 0.5 : 0.2 }); if (good && mode === 'xr') for (const s of [-1, 1]) buzz(s, 0.5, 60); tools(); };
+async function use(id) {
+  if (ARMS[id]) return arm(id); if (modes.game !== 'sandbox') return; const b = modes.builder, keep = () => store.set(modes.where === 'hill' ? 'build' : 'build.' + modes.where, JSON.stringify(b.save()));
+  if (PIECES[id]) { const r = b.ahead(id, skater); if (!r.piece) return tell('No room', r.why, false); stage.event({ type: 'built', piece: r.piece }, modes); keep(); return tell(PIECES[id].name, r.down ? `${r.down} m down the hill` : r.away ? `${r.away} m away` : r.side ? `Ahead, to your ${r.side > 0 ? 'right' : 'left'}` : 'Straight ahead'); }
+  if (id === 'undo') { const did = { one: 'Taken away', back: 'All back again' }[b.undo()]; keep(); return tell(did || 'Nothing to undo', ''); }
+  if (id === 'clear') { const n = modes.balls.list.length, did = b.clear() || n; modes.balls.clear(); keep(); return tell(did ? 'All cleared' : 'Nothing to clear', ''); }
+  if (id === 'rider') { if (modes.riders.length > modes.count) { modes.leave(); return tell('Just you again', ''); } const n = modes.riders.length; await stage.ready(n); if (modes.game !== 'sandbox' || modes.riders.length !== n) return; const r = modes.join(); return r ? tell(r.name, 'Came to ride with you') : null; }
+  if (id === 'ball') { look2.set(0, 0, -1).applyQuaternion(mode === 'xr' ? xr.head.q : eye.quaternion).applyAxisAngle(UP, skater.yaw); const v = skater.off ? skater.foot.v : skater.vel; tmp.copy(skater.headW).addScaledVector(look2.setY(mode === 'xr' ? 0 : look2.y).normalize(), mode === 'xr' ? 0.85 : 0.9); tmp2.copy(v); if (mode === 'xr') { tmp.y -= 0.1; tmp2.y += 1.6; } else { tmp2.addScaledVector(look2, 9); tmp2.y += 2.2; } const o = modes.balls.add(tmp, tmp2); if (mode !== 'xr') o.by = modes.you; return tell('Beach ball', mode === 'xr' ? 'Grab it and throw it' : ''); }
+  if (id === 'moon' || id === 'fast') { modes[id] = !modes[id]; modes.feel(); return tell(id === 'moon' ? 'Moon gravity' : 'Super speed', modes[id] ? 'On' : 'Off'); }
+  if (id === 'where') { const n = modes.riders.length - 1, w = modes.you.weapon; modes.where = nextPlace(); store.set('where', modes.where); await begin('sandbox'); for (let i = 0; i < n; i++) modes.join(); if (w) modes.gear(modes.you, w); tools(); }
 }
-const TOOLS = { blast: Object.entries(ARMS), sandbox: BUILD }, KEYS = { undo: '5', clear: '0' }, toolKey = (id, i) => KEYS[id] || String(i + 1);
-function use(id) { if (ARMS[id]) arm(id); else build(id); }
-function arm(id) { const y = modes.you; if (!y.weapon || y.weapon === id && mode !== 'xr') return; modes.gear(y, id); store.set('weapon', id); say(ARMS[id].name, ARMS[id].brief); hush = 1; sound?.event({ type: 'swing', power: 0.5 }); armed = 0; tools(); }
-function tools() { const L = TOOLS[modes.game] || [], box = $('build'); box.replaceChildren(...L.map(([id, k], i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pill'; b.dataset.b = id; b.innerHTML = `<i>${toolKey(id, i)}</i>${k.name}`; if (id === modes.you.weapon) b.classList.add('on'); b.addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'play') use(id); }); return b; })); const w = ARMS[modes.you.weapon]; $('shootb').textContent = w ? w.act : 'Shoot'; }
-async function begin(id) { firing = false; await stage.place(id, park); if (/^(tag|blast|race|snow)$/.test(id)) await stage.ready(modes.count); if (mode === 'menu') return; armed = 0; if (id === 'blast') modes.you.weapon = store.get('weapon') || 'gun'; modes.start(id); document.body.dataset.game = modes.game; tools(); slowT2 = 1.6; if (id === 'free') { skater.score = 0; if (step > 5) step = 9; } }
+function arm(id) { const y = modes.you, free = modes.game === 'sandbox'; if (!free && (!y.weapon || y.weapon === id && mode !== 'xr')) return; if (free && y.weapon === id) { for (const r of modes.riders) modes.gear(r, null); driver.point = driver.blade = null; return tell('Hands free', 'And everyone makes peace'); } modes.gear(y, id); store.set('weapon', id); say(ARMS[id].name, ARMS[id].brief); hush = 1; sound?.event({ type: 'swing', power: 0.5 }); armed = 0; tools(); }
+let shut = true;
+function tools() {
+  const L = TOOLS[modes.game] || [], box = $('build'), w = ARMS[modes.you.weapon], fold = coarse && L.length > 5; $('shootb').textContent = w ? w.act : 'Shoot'; document.body.dataset.armed = !!w; const made = L.map(t => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pill'; b.dataset.b = t.id; b.innerHTML = `<i>${t.key}</i>${nameOf(t)}`; if (t.on?.()) b.classList.add('on'); b.addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'play') { if (fold) shut = true; use(t.id); if (fold) tools(); } }); return b; });
+  if (fold) { const b = document.createElement('button'); b.type = 'button'; b.className = 'pill'; b.id = 'more'; b.textContent = shut ? 'Add things' : 'Close'; b.setAttribute('aria-expanded', !shut); b.addEventListener('pointerdown', e => { e.preventDefault(); shut = !shut; tools(); }); made.unshift(b); } box.classList.toggle('shut', fold && shut); box.classList.toggle('open', fold && !shut); box.replaceChildren(...made);
+}
+async function begin(id) { firing = false; await stage.place(id === 'sandbox' && modes.where !== 'hill' ? 'park' : id, park); if (/^(tag|blast|race|snow)$/.test(id)) await stage.ready(modes.count); shut = true; if (mode === 'menu') return; armed = 0; if (id === 'blast') modes.you.weapon = store.get('weapon') || 'gun'; modes.start(id); document.body.dataset.game = modes.game; tools(); slowT2 = 1.6; if (id === 'free') { skater.score = 0; if (step > 5) step = 9; } }
 // your weapon on a screen: it goes to whatever is in the middle of the picture, with a little help
 let letGo = false, slowT2 = 1.6, slow = 1;
 function screenArm(dt) {
@@ -87,9 +109,9 @@ const LESSON = {
   touch: ['Push the left stick up to go', 'Hold Jump, then let go', 'In the air, swipe on Jump to flip the board', 'Steer with the left stick. Drag anywhere to look', 'Tap Get off to run and climb', 'Tap Menu to play the other games'],
 };
 let step = 0, pushes = 0, turnT = 0;
-const SHOOT = { gun: { xr: 'Point a hand and hold the trigger.\nX swaps weapon', keys: 'Hold the right mouse button to shoot. 1, 2 and 3 swap weapon', touch: 'Hold Shoot to fire where you look' }, bow: { xr: 'Hold a trigger, pull that hand back\nand let go. X swaps weapon', keys: 'Hold the right mouse button to draw, then let go', touch: 'Hold Draw, then let go' }, sword: { xr: 'Swing it at them. The trigger\nleaps at them. X swaps weapon', keys: 'Right mouse button swings, and leaps if they are close', touch: 'Tap Swing. It leaps if they are close' } };
-const RIDE = { xr: 'Push the snow with a hand to go.\nTip or twist the board to turn', keys: 'Hold a mouse button and swing back to push. Look where you want to go', touch: 'Left stick: up to push, sideways to turn' }, MAKE = { xr: 'Click the left stick to build.\nClick the right stick to go back up', keys: 'Press 1 to 4 to build ahead of you. R takes you back up', touch: 'Tap a button up there to build ahead of you' };
-const lesson = () => mode === 'menu' ? '' : modes.on ? modes.you.weapon && armed < 3 ? SHOOT[modes.you.weapon][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'sandbox' && !modes.builder.list.length ? MAKE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'snow' && modes.you.far < 30 && !modes.you.done ? RIDE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? mode === 'xr' ? 'Press B or Y to call your board' : coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
+const SHOOT = { gun: { xr: 'Point a hand and hold the trigger.\nX swaps weapon', keys: 'Hold the right mouse button to shoot. The mouse wheel swaps weapon', touch: 'Hold Shoot to fire where you look' }, bow: { xr: 'Hold a trigger, pull that hand back\nand let go. X swaps weapon', keys: 'Hold the right mouse button to draw, then let go', touch: 'Hold Draw, then let go' }, sword: { xr: 'Swing it at them. The trigger\nleaps at them. X swaps weapon', keys: 'Right mouse button swings, and leaps if they are close', touch: 'Tap Swing. It leaps if they are close' } };
+const RIDE = { xr: 'Push the snow with a hand to go.\nTip or twist the board to turn', keys: 'Hold a mouse button and swing back to push. Look where you want to go', touch: 'Left stick: up to push, sideways to turn' }, MAKE = { xr: 'Click the left stick for riders, weapons,\nballs, jumps and more', keys: 'Press the keys on the left for jumps, riders, weapons and more', touch: 'Tap Add things for jumps, riders, weapons and more' };
+const lesson = () => mode === 'menu' || !shut ? '' : modes.on ? modes.you.weapon && armed < 3 ? SHOOT[modes.you.weapon][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'sandbox' && !modes.builder.list.length && modes.riders.length < 2 && !modes.balls.list.length ? MAKE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'snow' && modes.you.far < 30 && !modes.you.done ? RIDE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? mode === 'xr' ? 'Press B or Y to call your board' : coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
 function learn(e, dt) {
   if (modes.on) return; if (step === 5 && (turnT += dt) > 12) step = 6;
   if (step === 0 && skater.hands.some(h => h.pushing > 0.14)) { pushes += dt * 3; if (pushes > 1) step = 1; }
@@ -118,7 +140,7 @@ function freshDucks() { for (const k of skater.ducks) { k.hit = 0; k.pos.copy(k.
 const xr = { head: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, wish: { aim: [0, 0] }, hands: [-1, 1].map(() => ({ p: new THREE.Vector3(), q: new THREE.Quaternion(), trigger: false, grip: false, stick: [0, 0], valid: false, pad: null })), settle: 0, arm: [0, 1].map(() => ({ dir: new THREE.Vector3(0, 0, -1), q: null, beam: null, arc: null, tip: null })), string: 1, pulling: false, list: null, turnArmed: true, flipArmed: true, tall: 0, btn: {} };
 const palmTurn = [-1, 1].map(s => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), s * Math.PI / 2));
 const buzz = (side, k, ms) => { const p = xr.hands[side < 0 ? 0 : 1].pad, a = p?.hapticActuators?.[0] || p?.vibrationActuator; try { a?.pulse ? a.pulse(Math.min(1, k), ms) : a?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: k }); } catch { /* no rumble */ } };
-const GAME_IDS = Object.keys(GAMES), BUILD_LIST = [...BUILD.map(b => b[1]), { name: 'Other games', brief: 'Leave the sandbox' }], BUILD_IDS = [...BUILD.map(b => b[0]), 'games'];
+const GAME_IDS = Object.keys(GAMES), GAMES_ROW = { name: 'Other games', brief: 'Leave the sandbox' }, thingRows = () => [...THINGS.map(t => ({ name: nameOf(t), brief: t.brief(), on: !!t.on?.() })), GAMES_ROW], BUILD_IDS = [...THINGS.map(t => t.id), 'games'];
 function readHeadset(frame, dt) {
   const space = renderer.xr.getReferenceSpace(), view = frame && space && frame.getViewerPose(space); if (!view) return null;
   const o = view.transform; xr.head.p.set(o.position.x, o.position.y, o.position.z); xr.head.q.set(o.orientation.x, o.orientation.y, o.orientation.z, o.orientation.w);
@@ -140,9 +162,9 @@ function readHeadset(frame, dt) {
   aimHands(dt);
   if (xr.list != null) { // point at a line, or move with a stick
     xr.arm[0].beam = xr.arm[1].beam = null; if (L.pull) xr.point = 0; if (R.pull) xr.point = 1; const first = xr.point ?? 1; for (const i of [first, 1 - first]) { const w = xr.arm[i], h = xr.hands[i]; if (!h.valid || !w.q) continue; skater.toWorld(h.p, tmp3); const at = stage.touch(tmp3, w.dir); if (!at) continue; w.beam = { from: tmp3.clone(), to: at.p, hot: at.i != null, line: true }; if (at.i != null && at.i !== w.row) { w.row = at.i; if (at.i !== xr.list) { xr.list = at.i; buzz(h === L ? -1 : 1, 0.25, 18); } } break; }      // one hand points at a time
-    const y = Math.abs(L.stick[1]) > Math.abs(R.stick[1]) ? L.stick[1] : R.stick[1]; if (Math.abs(y) < 0.35) xr.listArmed = true; else if (Math.abs(y) > 0.6 && xr.listArmed) { xr.listArmed = false; xr.list = (xr.list + Math.sign(y) + ids.length) % ids.length; buzz(-1, 0.3, 25); } if ((jump || pull) && xr.building) { const id = ids[xr.list]; L.spent = R.spent = true; if (id === 'games') { xr.building = false; xr.list = GAME_IDS.indexOf(modes.game); } else { xr.piece = xr.list; xr.list = null; build(id); } } else if (jump || pull) { const id = ids[xr.list]; choose(id); if (id === 'free' && !modes.on) { /* already skating */ } else { if (id === 'free') { modes.stop(); skater.reset(); stand(true); } begin(id); } xr.list = null; L.spent = R.spent = true; } jump = false; L.stick = R.stick = [0, 0]; L.trigger = R.trigger = false; }
+    const y = Math.abs(L.stick[1]) > Math.abs(R.stick[1]) ? L.stick[1] : R.stick[1]; if (Math.abs(y) < 0.35) xr.listArmed = true; else if (Math.abs(y) > 0.6 && xr.listArmed) { xr.listArmed = false; xr.list = (xr.list + Math.sign(y) + ids.length) % ids.length; buzz(-1, 0.3, 25); } if ((jump || pull) && xr.building) { const id = ids[xr.list]; L.spent = R.spent = true; if (id === 'games') { xr.building = false; xr.list = GAME_IDS.indexOf(modes.game); } else { xr.piece = xr.list; xr.list = null; use(id); } } else if (jump || pull) { const id = ids[xr.list]; choose(id); if (id === 'free' && !modes.on) { /* already skating */ } else { if (id === 'free') { modes.stop(); skater.reset(); stand(true); } begin(id); } xr.list = null; L.spent = R.spent = true; } jump = false; L.stick = R.stick = [0, 0]; L.trigger = R.trigger = false; }
   for (const h of xr.hands) if (h.spent) { if (h.pull) h.trigger = false; else h.spent = false; }      // the pull that picked a game does not also grab
-  if (xr.list == null) headsetArms(dt); else if (modes.you.weapon) for (const h of xr.hands) h.trigger = false;
+  headsetBalls(dt); if (xr.list == null) headsetArms(dt); else if (modes.you.weapon) for (const h of xr.hands) h.trigger = false;
   // put the headset on late, or sat down? take the new height once it has held still
   xr.tall = Math.abs(xr.head.p.y - skater.eyeY) > 0.32 ? xr.tall + dt : 0; if (xr.tall > 2.5) { xr.tall = 0; stand(false); }
   // left stick: steer and manual on the ground, flips in the air. Right stick: turn your view
@@ -155,9 +177,18 @@ function readHeadset(frame, dt) {
 // where each hand points, steadied: it holds still when you do and keeps up when you move
 function aimHands(dt) { Q2.setFromAxisAngle(UP, skater.yaw); xr.hands.forEach((h, i) => { const w = xr.arm[i]; if (!h.valid) { w.q = null; return; } Q3.copy(Q2).multiply(h.rayQ || h.q); if (!w.q) w.q = Q3.clone(); w.q.slerp(Q3, 1 - Math.exp(-dt * (7 + w.q.angleTo(Q3) * 260))); w.dir.set(0, 0, -1).applyQuaternion(w.q); }); }
 const march = (from, dir, most, out) => { let t = 0.1; for (let i = 0; i < 36 && t < most; i++) { out.copy(from).addScaledVector(dir, t); const d = sdf(out.x, out.y, out.z); if (d < 0.02) break; t += Math.max(d, 0.05); } return out.copy(from).addScaledVector(dir, Math.min(t, most)); };
+// pick a ball up, carry it, throw it. A hand that moves fast knocks one away
+function headsetBalls(dt) {
+  xr.hands.forEach((h, i) => {
+    const s = skater.hands[i], w = xr.arm[i]; if (!h.valid) { s.speedW = null; w.at = null; return; } skater.toWorld(h.p, tmp3); (s.speedW ||= new THREE.Vector3()); if (!w.at) { w.at = tmp3.clone(); s.speedW.set(0, 0, 0); } tmp.subVectors(tmp3, w.at).divideScalar(Math.max(dt, 0.004)); if (tmp.length() < 40) s.speedW.lerp(tmp, 1 - Math.exp(-dt * 28)); w.at.copy(tmp3); (w.best ||= new THREE.Vector3()).multiplyScalar(Math.exp(-dt * 7)); if (s.speedW.length() > w.best.length()) w.best.copy(s.speedW);      // the fastest you moved just now: people let go a little late
+    const hold = h.pull || h.squeeze, was = w.took; w.took = hold; let b = modes.balls.list.find(b => b.held === i); if (!b && hold && !was && !s.on && xr.list == null && !h.spent) { b = modes.balls.near(tmp3); if (b) { b.held = i; buzz(s.side, 0.6, 40); (w.grab ||= new THREE.Vector3()).subVectors(b.p, tmp3).setLength(b.r + 0.05); (w.grabQ ||= new THREE.Quaternion()).copy(h.q).invert(); w.yaw = skater.yaw; } } if (!b) return;
+    if (!hold) { b.held = null; b.by = modes.you; b.age = 0; b.v.copy(w.best).multiplyScalar(1.35); if (b.v.length() > 16) b.v.setLength(16); buzz(s.side, 0.4, 30); sound?.event({ type: 'swing', power: Math.min(1, b.v.length() / 14) }); return; }
+    look.copy(w.grab).applyAxisAngle(UP, -w.yaw).applyQuaternion(Q1.copy(h.q).multiply(w.grabQ)).applyAxisAngle(UP, skater.yaw); b.p.copy(tmp3).add(look); b.v.copy(s.speedW); b.q.premultiply(Q1.setFromAxisAngle(UP, 0)); h.trigger = h.grip = false; w.busy = 0.1;
+  }); for (const w of xr.arm) w.busy = (w.busy || 0) - dt;
+}
 // your real hands hold real weapons
 function headsetArms(dt) {
-  const y = modes.you, kind = y.weapon, ready = !!kind && !y.down && !(skater.tumble > 0), [L, R] = xr.hands; modes.lock = null; for (const i of [0, 1]) { const w = xr.arm[i], h = xr.hands[i]; w.kind = ready && h.valid && !skater.hands[i].on ? kind : null; w.beam = w.arc = null; w.draw = 0; w.nocked = false; skater.hands[i].armed = !!w.kind; if (kind === 'sword' && h.valid) w.q = (w.q || new THREE.Quaternion()).setFromAxisAngle(UP, skater.yaw).multiply(h.q); }
+  const y = modes.you, kind = y.weapon, ready = !!kind && !y.down && !(skater.tumble > 0), [L, R] = xr.hands; modes.lock = null; for (const i of [0, 1]) { const w = xr.arm[i], h = xr.hands[i]; w.kind = ready && h.valid && !skater.hands[i].on && !(w.busy > 0) ? kind : null; w.beam = w.arc = null; w.draw = 0; w.nocked = false; skater.hands[i].armed = !!w.kind; if (kind === 'sword' && h.valid) w.q = (w.q || new THREE.Quaternion()).setFromAxisAngle(UP, skater.yaw).multiply(h.q); }
   if (!kind) return; const pulls = xr.hands.map((h, i) => press2(i, h.trigger)); look2.set(0, 0, -1).applyQuaternion(xr.head.q).applyAxisAngle(UP, skater.yaw);
   if (ready && kind === 'gun') xr.hands.forEach((h, i) => {
     if (!h.valid) return; const w = xr.arm[i], s = skater.hands[i], onBoard = !w.kind; if (onBoard && !h.trigger) return; const dir = onBoard ? look2 : w.dir, from = tmp3.copy(s.show).addScaledVector(dir, 0.24).addScaledVector(UP, onBoard ? 0.25 : 0.055), q = modes.pick(y, from, dir, 0.13); if (q) modes.lock = q;      // hands busy on the board? then it goes where you look
@@ -202,7 +233,7 @@ const act = {
   grab: (on, d = dirNow()) => driver.grab(on ? pickGrab(d) : null), loose: (on, d = dirNow()) => { driver.letGo = on ? pickLoose(d) : null; }, hang: on => driver.hang(on), body: (on, d = dirNow()) => { if (on) driver.body(d[1] > 0 ? -1 : 1); },
   reset: on => { if (on) { driver.clear(); if (modes.on) modes.respawn(); else skater.reset(); camFresh = true; } }, shoot: on => { const was = firing; firing = on && !!modes.you.weapon; if (was && !on && modes.you.weapon === 'bow') letGo = modes.you.draw > 0 || letGo; if (on) armed++; }, off: on => { if (on) driver.one.board = true; },
 };
-const KEY = { Space: act.pop, KeyE: act.grab, KeyQ: act.loose, KeyF: act.hang, KeyG: act.body, KeyR: act.reset, KeyB: act.off, KeyC: act.off, KeyX: act.shoot, KeyM: on => on && mute(), KeyT: on => on && openBook($('book').hidden), ...Object.fromEntries('0123456789'.split('').map(n => ['Digit' + n, on => { const L = TOOLS[modes.game]; if (on && mode === 'play' && L) { const i = L.findIndex(([id], i) => toolKey(id, i) === n); if (i >= 0) use(L[i][0]); } }])), Escape: on => on && ($('book').hidden ? setMode('menu') : openBook(false)) }, HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const KEY = { Space: act.pop, KeyE: act.grab, KeyQ: act.loose, KeyF: act.hang, KeyG: act.body, KeyR: act.reset, KeyB: act.off, KeyC: act.off, KeyX: act.shoot, KeyM: on => on && mute(), KeyT: on => on && openBook($('book').hidden), ...Object.fromEntries('0123456789LPNZKV'.split('').map(n => [(n < 'A' ? 'Digit' : 'Key') + n, on => { const t = on && mode === 'play' && TOOLS[modes.game]?.find(t => t.key === n); if (t) use(t.id); }])), Escape: on => on && ($('book').hidden ? setMode('menu') : openBook(false)) }, HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 addEventListener('keydown', e => {
   if (mode !== 'play') { if (e.code === 'Escape') openBook(false); return; } if (e.metaKey || e.ctrlKey || !(KEY[e.code] || HELD.has(e.code))) return; e.preventDefault(); if (e.repeat || keys.has(e.code)) return; keys.add(e.code); KEY[e.code]?.(true);
   if (e.code.startsWith('Arrow') && !skater.supported) { flick ??= { t: 0.045, d: [0, 0] }; const [i, v] = ARROW[e.code]; flick.d[i] = v; }       // wait a blink for a second arrow: diagonals are their own tricks
@@ -274,7 +305,7 @@ export function tick(dt, frame) {
   if (mode === 'play') screenArm(dt); if (modes.on && mode !== 'menu') { modes.update(dt); for (const o of modes.out.splice(0)) heard(o); } hush -= dt; const events = skater.events.splice(0); handle(events); if (mode !== 'menu') learn(events, dt); if (skater.best > best) { best = skater.best; store.set('best', best); }
   avatar.update(skater, dt, park.follow(skater.pos, dt)); burn.snow = modes.snowy; for (const e of events) burn.event(e, skater); burn.update(skater, dt); if (mode === 'xr') { eye.position.copy(xr.head.p); eye.quaternion.copy(xr.head.q); } hud.board(skater, best, found.size, dt); hud.setTip(mode === 'xr' && xr.list == null ? lesson() : ''); hud.tick(dt);
   skater.ducks.forEach((k, i) => { const m = ducks[i]; m.position.copy(k.pos); if (!k.hit) { m.position.y += Math.sin(clock * 2 + i) * 0.035; m.rotation.set(0, clock * 0.7 + i, 0); } else { m.rotation.x += dt * k.vel.length() * 1.5; m.rotation.y += dt * 2; } });
-  rig.position.copy(skater.rig); rig.rotation.y = skater.yaw; rig.updateMatrixWorld(true); stage.update(modes, dt, eye, park.probe, mode === 'xr' ? xr.arm : null); stage.board(modes, mode === 'xr' && xr.list == null); xr.building ? stage.picker(mode === 'xr' && xr.list != null, xr.list, 'Build', BUILD_LIST, 'pick') : stage.picker(mode === 'xr' && xr.list != null, xr.list);
+  rig.position.copy(skater.rig); rig.rotation.y = skater.yaw; rig.updateMatrixWorld(true); stage.update(modes, dt, eye, park.probe, mode === 'xr' ? xr.arm : null); stage.board(modes, mode === 'xr' && xr.list == null); xr.building ? stage.picker(mode === 'xr' && xr.list != null, xr.list, 'Do anything', thingRows(), 'pick') : stage.picker(mode === 'xr' && xr.list != null, xr.list);
   if (mode === 'xr') {
     headFwd.set(0, 0, -1).applyQuaternion(xr.head.q); const a = Math.atan2(-headFwd.x, -headFwd.z), d = Math.atan2(Math.sin(a - talk.rotation.y), Math.cos(a - talk.rotation.y)); if (xr.list == null || Math.abs(d) > 0.7 || (xr.listT = (xr.listT || 0) + dt) < 0.4) talk.rotation.y += d * Math.min(1, dt * (xr.list == null ? 3 : 7)); if (xr.list == null) xr.listT = 0; talk.position.set(xr.head.p.x, xr.head.p.y - 0.12, xr.head.p.z); vignette.material.uniforms.k.value = damp(vignette.material.uniforms.k.value, Math.max(clamp((skater.speed - 3) / 5, 0, 1) * 0.8, clamp((Math.abs(xr.turnV || 0) + Math.abs(skater.turnV || 0) - 0.5) / 1.6, 0, 1) * 0.7, skater.tumble > 0 ? 1 : 0), 4, dt);
   } else {
@@ -288,7 +319,7 @@ export const activeCamera = () => mode === 'menu' ? cam : eye;
 export function draw() { const c = activeCamera(); if (renderer.xr.isPresenting) { renderer.render(scene, eye); return; }      // three.js has already picked the headset's own screen: never switch away from it here
   post.render(scene, c); }
 let last = 0; const loop = (t, frame) => { const ms = last ? t - last : 16.7, dt = Math.min(0.05, ms / 1000); last = t; if (dt <= 0) return; tick(dt, frame); draw(); pace(ms, dt); };
-export const game = { THREE, scene, renderer, rig, eye, cam, skater, driver, demo, avatar, hud, park, burn, modes, stage, choose, begin, post, tick, draw, setMode, Avatar, xr, vignette, act, found, get mode() { return mode; }, get sound() { return sound; } };
+export const game = { THREE, scene, renderer, rig, eye, cam, skater, driver, demo, avatar, hud, park, burn, modes, stage, choose, begin, use, post, tick, draw, setMode, Avatar, xr, vignette, act, found, get mode() { return mode; }, get sound() { return sound; } };
 
 // ---------------------------------------------------------------- start
 Promise.all(['40px Shrikhand', '600 40px Outfit'].map(f => document.fonts?.load(f))).then(() => { hud.last = ''; hud.paint(); park.lettering(); avatar.board.repaint(); }).catch(() => {});

@@ -36,6 +36,7 @@ export class Sound {
       case 'tag': this.tone(t, 'square', 220, 440, 0.16, 0.12); this.tone(t + 0.1, 'triangle', 660, 330, 0.3, 0.25); this.hiss(t, 'lowpass', 1400, 0.7, 0.4, 0.08); break;
       case 'shoot': this.tone(t, 'sawtooth', 900, 160, 0.26 * p, 0.14); this.hiss(t, 'bandpass', 1500, 1, 0.55 * p, 0.09, 500); this.tone(t, 'sine', 180, 60, 0.6 * p, 0.12); break;
       case 'boom': this.tone(t, 'sine', 150, 42, 0.75 * p, 0.26); this.hiss(t, 'lowpass', 1800, 0.7, 0.8 * p, 0.24, 200); break;
+      case 'bounce': this.tone(t, 'sine', 330 - 90 * p, 150, 0.5 * p + 0.06, 0.13); this.hiss(t, 'lowpass', 1100, 0.7, 0.3 * p, 0.06); break;
       case 'gun': this.tone(t, 'square', 620, 110, 0.2 * p, 0.09); this.hiss(t, 'bandpass', 2400, 0.8, 0.8 * p, 0.07, 600); this.tone(t, 'sine', 190, 55, 0.7 * p, 0.13); break;
       case 'bow': this.tone(t, 'triangle', 330, 118, 0.5 * p, 0.2); this.tone(t, 'sine', 660, 230, 0.2 * p, 0.12); this.hiss(t, 'bandpass', 2600, 1.4, 0.4 * p, 0.26, 900); break;
       case 'swing': this.hiss(t, 'bandpass', 700, 1.6, 0.8 * p, 0.2, 2600); break;

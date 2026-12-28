@@ -3,9 +3,9 @@
 // It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
 // so a headset, a phone and the demo rider all ride the same board.
 import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=14';
-import { Loose } from './loose.js?v=14'; import { Foot, WALK } from './foot.js?v=14';
-import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=14';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=15';
+import { Loose } from './loose.js?v=15'; import { Foot, WALK } from './foot.js?v=15';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=15';
 
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -18,6 +18,8 @@ export const TUNE = {
   pushGain: 1.8,        // roll speed earned per m/s of hand sweep
   pushKeep: 0.66,       // share of current speed that every push adds to
   top: 12,              // never faster than this
+  kick: 3,              // speed one push adds, on a screen
+  cruise: 6.8,          // how fast the stick alone will roll you
   pop: 1.05,            // both hands stamping the deck this fast = pop
 };
 
@@ -65,7 +67,7 @@ export class Skater {
     this.yaw = wrap(this.yaw + a); this.turned = (this.turned || 0) + a; if (!this.autoTurn && this.grounded) { this.dir.applyAxisAngle(this.ground, a); this.vel.applyAxisAngle(this.ground, a); this.flat.applyAxisAngle(UP, a); } this.placeRig(); }
   get deckY() { return this.eyeY - TUNE.eye + TUNE.deck; }
   // rolling along by itself, or walking when you are off the board
-  cruise(k, dt) { if (this.off) { const F = this.foot; if (!this.tumble && F.grounded) { const a = 1 - exp(-dt * 9); F.v.x += (-sin(this.yaw + this.gaze) * 3.4 * k - F.v.x) * a; F.v.z += (-cos(this.yaw + this.gaze) * 3.4 * k - F.v.z) * a; } return; } if (!this.grounded || this.grind || this.speed > 6.8 * k) return; D.copy(this.speed > 0.3 ? this.vel : D.copy(this.dir)).normalize(); this.vel.addScaledVector(D, 6 * k * dt); }
+  cruise(k, dt) { if (this.off) { const F = this.foot; if (!this.tumble && F.grounded) { const a = 1 - exp(-dt * 9); F.v.x += (-sin(this.yaw + this.gaze) * 3.4 * k - F.v.x) * a; F.v.z += (-cos(this.yaw + this.gaze) * 3.4 * k - F.v.z) * a; } return; } if (!this.grounded || this.grind || this.speed > TUNE.cruise * k) return; D.copy(this.speed > 0.3 ? this.vel : D.copy(this.dir)).normalize(); this.vel.addScaledVector(D, 6 * k * dt); }
   get gaze() { D.set(0, 0, -1).applyQuaternion(Q.setFromAxisAngle(UP, -this.yaw).multiply(this.headQ)); return atan2(-D.x, -D.z); }
   // where a palm rests on the deck, in the player's own room space
   deckRoom(f, u, out) { const q = this.flat; D2.set(q.x * f - q.z * u, 0, q.z * f + q.x * u); this.toRoomDir(D2, out); out.x += this.feet.x; out.z += this.feet.z; out.y = this.deckY + 0.02; return out; }
@@ -298,7 +300,7 @@ export class Skater {
   // a keyboard push: the hand sweeps in the picture, the ground answers here
   thrust(h, dt) {
     h.touch = this.grounded; if (h.pull == null || h.pull > 0.4) h.pushing = 0.15; if (!this.grounded) return;
-    if (h.pushId !== h.push) { h.pushId = h.push; const v = this.speed; h.goal = min(TUNE.maxRoll, v + 3 - v * 0.16); this.emit('slap', { hand: h, power: 0.5 }); } if (h.pull != null) h.goal = h.pull > 0.4 ? min(TUNE.maxRoll, 1.4 * min(h.pull, 3.5) + TUNE.pushKeep * this.vel.length()) : 0;
+    if (h.pushId !== h.push) { h.pushId = h.push; const v = this.speed; h.goal = min(TUNE.maxRoll, v + TUNE.kick - v * 0.16); this.emit('slap', { hand: h, power: 0.5 }); } if (h.pull != null) h.goal = h.pull > 0.4 ? min(TUNE.maxRoll, 1.4 * TUNE.kick / 3 * min(h.pull, 3.5) + TUNE.pushKeep * this.vel.length()) : 0;
     h.n.copy(this.ground); const v = this.vel.length(), back = this.vel.dot(this.dir) < -0.2 ? -1 : 1;
     D.copy(v > 0.25 ? this.vel : D.copy(this.dir).multiplyScalar(back)).normalize(); if (v < h.goal) this.vel.addScaledVector(D, min(h.goal - v, (h.pull != null ? 30 : 14) * dt));
     h.scrape = v;

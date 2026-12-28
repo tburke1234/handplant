@@ -2,8 +2,8 @@
 // world.js draws the very same list and tools/art bakes light into it, so what you
 // see is exactly what you ride and climb.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { courseD, RAILS2 } from './course.js?v=14';
-import { hillD, RAILS3, EAST } from './hill.js?v=14';
+import { courseD, RAILS2 } from './course.js?v=15';
+import { placed, placedD, hillD, RAILS3, EAST } from './hill.js?v=15';
 
 export const AREA = { x0: -24, x1: 66, z0: -17, z1: 51 };
 const { sqrt, abs, min, max, hypot, sin, cos, PI, floor } = Math;
@@ -144,7 +144,7 @@ function solid(x, y, z) {
   let d = y; const c = cell(x, z); if (c >= 0) for (const s of GROUND[c]) d = min(d, s.d(s.p, x, y, z));
   if (y < 1.7) { const q = poolD(x, y, z); if (q < 2) d = max(d, -q); }
   if (c >= 0) for (const s of CELLS[c]) if (y < s.b[2] + REACH) { const k = s.d(s.p, x, y, z); if (k < d) d = k; }
-  return min(d, REACH);
+  if (placed.n) d = min(d, placedD(x, y, z)); return min(d, REACH);
 }
 const NORTH = -40;                 // beyond this lies the obstacle course
 export const sdf = (x, y, z) => x > EAST ? hillD(x, y, z) : z < NORTH ? courseD(x, y, z) : min(solid(x, y, z), x - AREA.x0, AREA.x1 - x, z - AREA.z0, AREA.z1 - z);      // the edge of the park is a wall you can bump into

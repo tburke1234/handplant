@@ -16,7 +16,7 @@ and climb with your hands.
 | Tag | Skate away from whoever is it. Least time as it wins |
 | Battle | Pistols, bows and swords. Knock the others off their boards, first to 7 wins |
 | Snowboard | Race three others down a mountain. First to the bottom wins |
-| Snow sandbox | The mountain to yourself. Build your own kickers and rails, and ride them |
+| Sandbox | Do anything, on the mountain or in the park: jumps, rails, speed pads, trampolines, riders, weapons, beach balls, moon gravity, super speed |
 | Points race | Gates, tricks and places all score. Highest points wins |
 
 Pick one in the menu. In the headset, click the left stick for the list, point at a
@@ -27,10 +27,11 @@ and the buttons at the top on a phone. Three hits and you are off the board. In 
 headset the weapons are really in your hands: lift a hand off the board and it holds
 one. A swinging sword sends shots back.
 
-In the sandbox, a piece lands ahead of you. In VR, click the left stick to choose
-one. On a computer, press 1 to 4 for a piece, 5 to undo and 0 to clear. On a phone,
-tap its button. Restart (or a right stick click) takes you back up the hill, and
-what you built is still there next time.
+In the sandbox, click the left stick in VR for the list of things. On a computer each
+thing has a key, shown on the left. On a phone, tap Add things. What you build lands
+ahead of you and is still there next time. Up to three riders come along; they are
+peaceful until you hit one with a weapon. In VR you can catch, throw and bat the
+beach balls with your hands. Restart (or a right stick click) takes you back up the hill.
 
 ## Play
 
@@ -59,7 +60,8 @@ Plain files, no build step: serve the folder with any web server (`npm start`).
   the camera all collide with it, and `game/world.js` draws the same numbers.
 - `game/skater.js` is the ride, `game/tricks.js` the trick list, and
   `game/driver.js` turns keys and touches into arms.
-- `game/build.js` is the snow sandbox: the pieces you put down, take away and keep.
+- `game/build.js` is the sandbox: the pieces you put down, take away and keep.
+  `game/built.js` draws them, and `game/balls.js` is the beach balls.
 - `game/modes.js` holds the rules of the games, `game/bot.js` the other riders and
   `game/stage.js` what you see of them.
 - `game/arms.js` has the numbers for each weapon and `game/weapons.js` draws them.

@@ -1,16 +1,17 @@
 // What the games look like: the other riders, names over their heads, race gates, weapons,
 // shots, and the boards of numbers. modes.js says what is true, this draws it.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, box, rod, ball } from './geo.js?v=14';
-import { sdf, normal } from './park.js?v=14';
-import { Avatar } from './avatar.js?v=14';
-import { Armoury, bladeTurn, lookQ } from './weapons.js?v=14';
-import { GATES, GAMES } from './modes.js?v=14';
-import { buildCourse } from './places.js?v=14';
-import { buildSnow } from './snow.js?v=14';
-import { FINISH2, midX, snowY } from './hill.js?v=14';
-import { load } from './scene.js?v=14';
-import { FINISH, POINTS } from './course.js?v=14';
+import { INK, merge, box, rod, ball } from './geo.js?v=15';
+import { sdf, normal } from './park.js?v=15';
+import { Avatar } from './avatar.js?v=15';
+import { Armoury, bladeTurn, lookQ } from './weapons.js?v=15';
+import { Toys } from './built.js?v=15';
+import { GATES, GAMES } from './modes.js?v=15';
+import { buildCourse } from './places.js?v=15';
+import { buildSnow } from './snow.js?v=15';
+import { FINISH2, midX, snowY } from './hill.js?v=15';
+import { load } from './scene.js?v=15';
+import { FINISH, POINTS } from './course.js?v=15';
 const V = THREE.Vector3, DISPLAY = '"Shrikhand", "Cooper Black", serif', BODY = '"Outfit", "Avenir Next", sans-serif', clamp = (v, a, b) => Math.max(a, Math.min(b, v)), UP = new V(0, 1, 0), Z = new V(0, 0, -1), A = new V(), B = new V(), C = new V(), N = new V(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
 export const LOOKS = [{ name: 'You', tint: INK.coral }, { fur: '#6b4630', face: '#f0c79a', helmet: '#4fb8b8', vest: '#f0553a', tint: '#4fb8b8' }, { fur: '#3b3f46', face: '#d9a77e', helmet: '#f5b02e', vest: '#4fb8b8', tint: '#f5b02e' }, { fur: '#4a5c3a', face: '#e8c49c', helmet: '#fff1dc', vest: '#d8567e', tint: '#ee7aa0' }];
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { c, g: c.getContext('2d'), t }; };
@@ -25,7 +26,7 @@ export class Stage {
     // gates
     const post = [], arch = 2.6; for (const x of [-arch, arch]) post.push(rod(new V(x, 0, 0), new V(x, 3.1, 0), 0.07, INK.cream, 14), ball(0.12, INK.coral, x, 3.16, 0), rod(new V(x, 0, 0), new V(x, 0.05, 0), 0.24, INK.night, 20)); this.postGeo = merge(post); this.postMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 });
     this.gateMat = [glow(INK.mustard, 2.6), glow(INK.cream, 0.55), glow(INK.aqua, 0.7)]; const bar = new THREE.TorusGeometry(arch, 0.055, 8, 40, Math.PI).scale(1, 0.32, 1).translate(0, 3.1, 0); this.gates = GATES.map((k, i) => { const G = new THREE.Group(), n = canvas(128, 128); n.g.font = `92px ${DISPLAY}`; n.g.textAlign = 'center'; n.g.textBaseline = 'middle'; n.g.fillStyle = INK.white; n.g.fillText(String(i + 1), 64, 70); const num = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), flat(n.t, { side: THREE.DoubleSide })); num.position.y = 3.35; const ring = new THREE.Mesh(bar, this.gateMat[1]); G.add(new THREE.Mesh(this.postGeo, this.postMat), ring, num); G.position.set(k.x, 0, k.z); G.rotation.y = Math.atan2(-k.fx, -k.fz); G.ring = ring; G.visible = false; this.root.add(G); return G; });
-    this.arms = new Armoury(scene, LOOKS);
+    this.arms = new Armoury(scene, LOOKS); this.toys = new Toys(scene, lite);
     this.booms = Array.from({ length: 8 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.visible = false; m.life = 0; this.root.add(m); return m; }); this.nb = 0;
     const col = (g, c) => { const n = g.index ? g.toNonIndexed() : g, k = new THREE.Color(c), a = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) k.toArray(a, i); n.setAttribute('color', new THREE.BufferAttribute(a, 3)); return n; };
     // the arrow that shows the way
@@ -43,7 +44,8 @@ const pts = [[0, 0.13], [0.1, 0.01], [0.042, 0.01], [0.042, -0.11], [-0.042, -0.
   boom(p, tint, size = 1) { if (this.eyeAt) size = Math.min(size, p.distanceTo(this.eyeAt) * 0.34); const m = this.booms[this.nb++ % this.booms.length]; m.position.copy(p); m.material.color.set(tint).multiplyScalar(2.2); m.life = 1; m.size = size; m.visible = true; }
   // hear what happened this frame
   event(o, modes) {
-    if (o.type === 'built') { const p = o.piece; for (let i = 0; i < 14; i++) { const f = p.len * Math.random(), e = (Math.random() - 0.5) * p.w; C.set(p.x - Math.sin(p.yaw) * f + Math.cos(p.yaw) * e, 0, p.z - Math.cos(p.yaw) * f - Math.sin(p.yaw) * e); C.y = snowY(C.x, C.z) + 0.2; this.burn.spray(C, B.set((Math.random() - 0.5) * 2, 1 + Math.random() * 2.4, (Math.random() - 0.5) * 2), 0.07 + Math.random() * 0.09, 0.5 + Math.random() * 0.5); } }
+    if (o.type === 'built') { const p = o.piece; for (let i = 0; i < 14; i++) { const f = p.len * Math.random(), e = (Math.random() - 0.5) * p.w; C.set(p.x - Math.sin(p.yaw) * f + Math.cos(p.yaw) * e, 0, p.z - Math.cos(p.yaw) * f - Math.sin(p.yaw) * e); C.y = modes.builder.site.Y(C.x, C.z) + 0.2; this.burn.spray(C, B.set((Math.random() - 0.5) * 2, 1 + Math.random() * 2.4, (Math.random() - 0.5) * 2), 0.07 + Math.random() * 0.09, 0.5 + Math.random() * 0.5); } }
+    if (o.type === 'spring' || o.type === 'zoom') { const p = o.p, f = p.len / 2; C.set(p.x - Math.sin(p.yaw) * f, 0, p.z - Math.cos(p.yaw) * f); C.y = modes.builder.site.Y(C.x, C.z) + 0.1; this.burn.sparks(C, B.set(0, o.type === 'spring' ? 2.4 : 1.2, 0), 16, 2.4, 1, C.y - 0.1); }
     if (o.type === 'boost') for (const s of [-1, 1]) this.burn.sparks(C.set(o.g.x + Math.cos(o.g.yaw) * s * 2.1, o.g.y + 1.8, o.g.z - Math.sin(o.g.yaw) * s * 2.1), B.set(0, 1.4, 0), 10, 2, 1, o.g.y); if (o.type === 'finish2') for (let i = 0; i < 5; i++) this.burn.sparks(C.set(midX(-FINISH2.s) + (i - 2) * 1.8, snowY(midX(-FINISH2.s), -FINISH2.s) + 4.6, -FINISH2.s), B.set(0, 2.2, 0), 18, 3, 1, snowY(midX(-FINISH2.s), -FINISH2.s));
     if (o.type === 'stuck') { this.arms.stick(o); this.burn.sparks(o.p, C.copy(o.v).normalize().negate(), o.kind === 'gun' ? 7 : 4, 1.6, 0.7, o.p.y - 0.4); } else if (o.type === 'clang') { this.boom(o.p, INK.cream, 0.35); this.burn.sparks(o.p, C.set(0, 1, 0), 14, 3, 0.8, o.p.y - 0.8); }
     else if (o.type === 'flash') { let near = 0.6, g = null; for (const k of [0, 1]) { const q = this.arms.sets[o.r.i * 2 + k], d = q?.G.visible ? q.G.position.distanceTo(o.p) : 9; if (d < near) { near = d; g = q; } } if (g) { g.kick = 1; C.set(0, 0.061, -0.27).applyQuaternion(g.G.quaternion).add(g.G.position); } else C.copy(o.p); this.boom(C, INK.mustard, 0.045); } else if (o.type === 'tag') { this.boom(o.r.s.headW, INK.coral, 0.9); } else if (o.type === 'hit') { if (!o.r.you) { this.boom(o.p, INK.coral, 0.75); this.burn.sparks(o.p, C.set(0, 1, 0), 12, 2.6, 0.9, o.p.y - 0.9); } } else if (o.type === 'gate') { const g = GATES[o.i]; for (const s of [-2.6, 2.6]) this.burn.sparks(C.set(g.x - g.fz * s, 3.1, g.z + g.fx * s), B.set(0, 1.5, 0), 14, 2, 1, 0); }
@@ -52,13 +54,13 @@ const pts = [[0, 0.13], [0.1, 0.01], [0.042, 0.01], [0.042, -0.11], [-0.042, -0.
   }
   update(modes, dt, eye, probe, xrArms) {
     this.arms.start(); if (xrArms) for (const h of [0, 1]) { const b = xrArms[h]?.beam; if (b) this.arms.beam(h, b.from, b.to, b.hot, b.line); if (xrArms[h]?.arc) this.arms.arc(xrArms[h].arc.from, xrArms[h].arc.dir, xrArms[h].arc.v, xrArms[h].arc.fall); }
-    this.t += dt; this.course?.update(modes, this.t); this.snow?.update(modes, this.t, eye); const away = !!this.snow?.root.visible; if (this.away !== away) { this.away = away; for (const o of this.hide()) o.visible = !away; for (const c of this.cast) c.avatar?.board.snow(away); } const on = modes.on; this.root.visible = on;
+    this.t += dt; this.course?.update(modes, this.t); this.snow?.update(modes, this.t, eye); const away = !!this.snow?.root.visible; this.toys.update(modes, this.t, away); if (this.away !== away) { this.away = away; for (const o of this.hide()) o.visible = !away; for (const c of this.cast) c.avatar?.board.snow(away); } const on = modes.on; this.root.visible = on;
     this.arrow.visible = on && !!modes.point && modes.phase === 'go'; if (!on) { this.arms.finish(modes, dt, Q, null); return; }
     eye.getWorldPosition(A); (this.eyeAt ||= new V()).copy(A); eye.getWorldQuaternion(Q); modes.riders.forEach((r, i) => {
       const c = this.cast[i]; if (!c?.avatar) return; const s = r.s;
       if (i) { c.at = probe(s.pos.x, s.pos.z, c.at || { sun: 1, sky: 0.4 }); c.avatar.group.visible = true; c.avatar.update(s, dt, c.at); if (away) this.burn.carve(s, dt, c.trail ||= {});
         C.copy(s.off ? s.headW : s.pos); let y = C.y; for (let k = 0; k < 10; k++) { const d = sdf(C.x, y, C.z); if (d < 0.01) break; y -= d; } c.blob.visible = C.y - y < 4; const k = clamp(1 - (C.y - y) / 4, 0.2, 1); normal(sdf, N.set(C.x, y + 0.02, C.z), B); c.blob.position.set(C.x, y, C.z).addScaledVector(B, 0.012); c.blob.quaternion.setFromUnitVectors(UP, B); c.blob.scale.setScalar(0.6 + 0.5 * k);
-        const hot = r === modes.it, txt = `${r.name}|${hot ? 1 : 0}|${modes.game === 'blast' ? r.hits + (r.shield > 0 ? 's' : '') : ''}`; if (txt !== c.txt) { c.txt = txt; const { g, t } = c.tag; g.clearRect(0, 0, 256, 128); g.textAlign = 'center'; g.font = `700 42px ${BODY}`; g.lineWidth = 9; g.lineJoin = 'round'; g.strokeStyle = 'rgba(27,32,54,.9)'; const n = hot ? `${r.name} is it` : r.name; g.strokeText(n, 128, 50); g.fillStyle = hot ? '#ff7355' : INK.white; g.fillText(n, 128, 50); if (modes.game === 'blast') for (let h = 0; h < 3; h++) { g.fillStyle = 'rgba(27,32,54,.85)'; round(g, 74 + h * 38, 66, 32, 16, 8); if (h < r.hits) { g.fillStyle = r.shield > 0 ? INK.aqua : INK.mustard; round(g, 77 + h * 38, 69, 26, 10, 5); } } if (hot) { g.fillStyle = '#ff7355'; g.beginPath(); g.moveTo(108, 72); g.lineTo(148, 72); g.lineTo(128, 100); g.fill(); } t.needsUpdate = true; }
+        const hot = r === modes.it, txt = `${r.name}|${hot ? 1 : 0}|${r.weapon || r.hits < 3 ? r.hits + (r.shield > 0 ? 's' : '') : ''}`; if (txt !== c.txt) { c.txt = txt; const { g, t } = c.tag; g.clearRect(0, 0, 256, 128); g.textAlign = 'center'; g.font = `700 42px ${BODY}`; g.lineWidth = 9; g.lineJoin = 'round'; g.strokeStyle = 'rgba(27,32,54,.9)'; const n = hot ? `${r.name} is it` : r.name; g.strokeText(n, 128, 50); g.fillStyle = hot ? '#ff7355' : INK.white; g.fillText(n, 128, 50); if (r.weapon || r.hits < 3) for (let h = 0; h < 3; h++) { g.fillStyle = 'rgba(27,32,54,.85)'; round(g, 74 + h * 38, 66, 32, 16, 8); if (h < r.hits) { g.fillStyle = r.shield > 0 ? INK.aqua : INK.mustard; round(g, 77 + h * 38, 69, 26, 10, 5); } } if (hot) { g.fillStyle = '#ff7355'; g.beginPath(); g.moveTo(108, 72); g.lineTo(148, 72); g.lineTo(128, 100); g.fill(); } t.needsUpdate = true; }
         c.sign.position.copy(s.headW).addScaledVector(UP, 0.42); const d = c.sign.position.distanceTo(A), w = clamp(d * 0.135, 0.8, 5) * (hot ? 1.2 : 1); c.sign.scale.setScalar(w); c.sign.position.y += w * 0.12; c.sign.quaternion.copy(Q); c.sign.material.opacity = hot ? 1 : clamp(1.6 - d / 30, 0.35, 1); }
       if (!r.weapon || r.down) return; const palm = h => { const a = c.avatar.arms[h].hand; return C.set(0, -0.03, -0.05).applyQuaternion(a.quaternion).add(a.position); };
       if (!i && xrArms) { for (const h of [0, 1]) { const w = xrArms[h]; if (w?.kind) this.arms.hold(0, h, w.kind, palm(h), w.q, dt, { ...w, stiff: true }); } return; }

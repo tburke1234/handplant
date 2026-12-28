@@ -1,8 +1,8 @@
 // A pretend head and pair of hands for anyone without a headset, and for the demo
 // rider. Keys and taps become wishes; this moves the arms so it all looks alive.
 import { Vector3, Quaternion, Euler } from '../vendor/three.module.min.js';
-import { TUNE } from './skater.js?v=14';
-import { flipFor } from './tricks.js?v=14';
+import { TUNE } from './skater.js?v=15';
+import { flipFor } from './tricks.js?v=15';
 
 const HEAD = 1.5, UP = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
@@ -54,7 +54,7 @@ export class Driver {
     const s = this.s, k = r => 1 - Math.exp(-dt * r), w = this.input.wish, { head, hands } = this.input; this.t += dt; if (this.mouse) this.byMouse(dt); w.swing = this.mouse ? this.m : null; w.follow = this.mouse ? this.follow : null;
     Object.assign(w, { steer: this.steer, brake: this.brake, aim: this.aim, spin: s.supported ? 0 : -this.steer, pop: 0, flip: null, body: 0, plantNew: false, jump: false, board: false, move: this.move, plant: this.planting, grab: s.supported ? null : this.grabName }, this.one); this.one = {}; if (w.hop) { w.hop = false; if (s.off) w.jump = true; else w.pop = 0.6; }
     // hold to keep pushing, one hand then the other
-    this.gap -= dt; if (this.drive && s.grounded && !this.charge && s.speed < 9 && this.gap <= 0 && !this.h.some(h => h.stroke) && s.ground.y > 0.6 && this.push()) this.gap = 0.72;
+    this.gap -= dt; if (this.drive && s.grounded && !this.charge && s.speed < 6 + TUNE.kick && this.gap <= 0 && !this.h.some(h => h.stroke) && s.ground.y > 0.6 && this.push()) this.gap = 0.72;
     const pushing = this.h.find(h => h.stroke), pt = pushing ? pushing.stroke.t : 0, dip = pushing ? Math.sin(ease(pt / 0.6) * Math.PI) : 0;
     this.chargeT = this.charge ? this.chargeT + dt : 0;
     this.crouch += ((this.charge ? 0.15 : this.grabName && s.supported ? 0.13 : s.grind ? 0.07 : s.flip ? 0.02 : 0) - this.crouch) * k(16); this.bob += (dip * 0.11 - this.bob) * k(20);

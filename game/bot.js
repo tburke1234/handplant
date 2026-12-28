@@ -1,11 +1,11 @@
 // The other riders. Each one is a real rider on a real board, pushing with its own hands;
 // all this does is decide where to go, when to push and when to show off.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { Skater } from './skater.js?v=14';
-import { Driver } from './driver.js?v=14';
-import { Path, nearest, cx, cz } from './nav.js?v=14';
-import { FLIPS } from './tricks.js?v=14';
-import { midX, downAt, snowY } from './hill.js?v=14';
+import { Skater } from './skater.js?v=15';
+import { Driver } from './driver.js?v=15';
+import { Path, nearest, cx, cz } from './nav.js?v=15';
+import { FLIPS } from './tricks.js?v=15';
+import { midX, downAt, snowY } from './hill.js?v=15';
 const { atan2, sin, cos, abs, max, min, hypot, random, sign } = Math, clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), KINDS = Object.keys(FLIPS);
 export class Bot {
   constructor(name) { this.name = name; this.s = new Skater(); this.s.autoTurn = true; this.d = new Driver(this.s); this.path = new Path(); this.goal = { x: 30, z: 18 }; this.aim = { x: 0, z: 0 }; this.pace = 5.5; this.show = 0; this.still = 0; this.downT = 0; this.trickT = 3 + random() * 4; this.mark = new Vector3(); this.markT = 0; this.point = null; this.you = false; }
@@ -14,7 +14,7 @@ export class Bot {
   rescue() { const p = this.s.pos, i = nearest(p.x, p.z), x = cx(i), z = cz(i); this.path.aim(x, z, this.goal.x, this.goal.z, this.aim); const keep = this.s.score; this.place(x, z, atan2(-(this.aim.x - x), -(this.aim.z - z)), 1.5); this.s.score = keep; this.s.emit('blink'); }
   // down the mountain: follow the valley, a little way ahead, in your own lane
   downhill(dt) {
-    const s = this.s, d = this.d, v = s.speed, z = s.pos.z - 4 - v * 0.55, dx = midX(z) + this.lane - s.pos.x, dz = z - s.pos.z, now = v > 0.6 ? atan2(-s.vel.x, -s.vel.z) : s.yaw, turn = wrap(atan2(-dx, -dz) - now); d.point = null; d.brake = false;
+    const s = this.s, d = this.d, v = s.speed, z = s.pos.z - 4 - v * 0.55, dx = midX(z) + this.lane - s.pos.x, dz = z - s.pos.z, now = v > 0.6 ? atan2(-s.vel.x, -s.vel.z) : s.yaw, turn = wrap(atan2(-dx, -dz) - now); d.point = this.point; d.brake = false;
     if (s.off) { this.downT += dt; if (this.downT > 1.6) this.back(); return; } this.downT = 0; d.steer = s.supported ? clamp(-turn * 2.4, -1, 1) : 0; d.drive = v < 4 && !this.waiting;
     if (!s.supported && s.airT > 0.16 && !this.tricked) { this.tricked = true; if (random() < 0.55) d.flick(KINDS[Math.floor(random() * KINDS.length)]); } if (s.grounded) this.tricked = false;
     this.markT += dt; if (this.mark.distanceTo(s.pos) > 2) { this.mark.copy(s.pos); this.markT = 0; } if (this.markT > 2.5 && !this.waiting) this.back();
