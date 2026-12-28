@@ -16,6 +16,7 @@ and climb with your hands.
 | Tag | Skate away from whoever is it. Least time as it wins |
 | Battle | Pistols, bows and swords. Knock the others off their boards, first to 7 wins |
 | Snowboard | Race three others down a mountain. First to the bottom wins |
+| Surf | One long wave with the foam behind you. Turns, airs, rubber ducks and barrels score |
 | Sandbox | Do anything, on the mountain or in the park: jumps, rails, speed pads, trampolines, riders, weapons, beach balls, moon gravity, super speed |
 | Points race | Gates, tricks and places all score. Highest points wins |
 
@@ -65,6 +66,7 @@ Plain files, no build step: serve the folder with any web server (`npm start`).
 - `game/modes.js` holds the rules of the games, `game/bot.js` the other riders and
   `game/stage.js` what you see of them.
 - `game/arms.js` has the numbers for each weapon and `game/weapons.js` draws them.
+- `game/wave.js` is the wave as a solid thing, `game/sea.js` draws it.
 - `game/course.js` is the obby and `game/hill.js` the mountain, as solid shapes.
   `game/places.js` and `game/snow.js` draw them. The mountain's sun and shade come
   from `tools/art/bake-snow.mjs`, then `pack-snow.py`.
@@ -75,5 +77,6 @@ Plain files, no build step: serve the folder with any web server (`npm start`).
 `npm test` checks the ride and the rules of every game. `tools/test-xr.mjs`
 plays the VR mode on an emulated Quest 3, `tools/test-flat.mjs keys|touch` plays
 the screen version, `tools/test-games.mjs keys|touch|xr` starts every
-game, `tools/test-battle.mjs keys|touch|xr` tries the weapons, and
+game, `tools/test-battle.mjs keys|touch|xr` tries the weapons,
+`tools/test-waves.mjs keys|touch|xr` goes surfing, and
 `tools/test-build.mjs keys|touch|xr` builds in the sandbox. Those need Playwright, the `iwer` package and a local server on port 8080.

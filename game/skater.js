@@ -3,9 +3,9 @@
 // It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
 // so a headset, a phone and the demo rider all ride the same board.
 import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=15';
-import { Loose } from './loose.js?v=15'; import { Foot, WALK } from './foot.js?v=15';
-import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=15';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=16';
+import { Loose } from './loose.js?v=16'; import { Foot, WALK } from './foot.js?v=16';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=16';
 
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -62,7 +62,7 @@ export class Skater {
   toWorld(v, out) { return this.toWorldDir(v, out).add(this.rig); }
   toLocal(v, out) { D2.copy(v).sub(this.rig); return this.toRoomDir(D2, out); }
   // a turn of your view takes the board with you
-  turn(a) { if (this.off) { // round your own head, and what your hands hold comes too
+  turn(a) { this.steerT = 0; if (this.off) { // round your own head, and what your hands hold comes too
       this.yaw = wrap(this.yaw + a); for (const h of this.hands) for (const p of [h.pos, h.lock]) if (p) p.sub(this.headW).applyAxisAngle(UP, a).add(this.headW); this.toWorldDir(this.lastHead || D.set(0, 0, 0), D); this.rig.copy(this.headW).sub(D); return; }
     this.yaw = wrap(this.yaw + a); this.turned = (this.turned || 0) + a; if (!this.autoTurn && this.grounded) { this.dir.applyAxisAngle(this.ground, a); this.vel.applyAxisAngle(this.ground, a); this.flat.applyAxisAngle(UP, a); } this.placeRig(); }
   get deckY() { return this.eyeY - TUNE.eye + TUNE.deck; }
@@ -386,6 +386,7 @@ export class Skater {
   }
   onWall() { return wallAt(this.pos); }
   roll(dt) {
+    if (this.sea) this.sea(this, dt);
     if (this.ground.y < 0.45 && this.vel.y > -0.2 && this.vel.y < 1.3 && this.speed < 1.5) { this.tryGrind(true); if (this.grind) return; }
     let v = this.vel.length(); const sl = this.braking && v > 1.6 && this.ground.y > 0.7;
     this.slow((TUNE.drag + TUNE.wind * v * v) * dt * (v < 0.35 && this.ground.y > 0.98 ? 2.5 : 1));
@@ -580,7 +581,7 @@ export class Skater {
     const steep = this.grounded && this.ground.y < 0.5 && v > 1.2; this.wallT = steep ? this.wallT + dt : 0;
     const onWall = this.onWall(); if (this.wallT > (onWall ? 0.22 : 0.5) && !this.walled) { this.walled = true; this.trick(onWall ? 'Wallride' : 'Bowl carve', onWall ? 200 : 140); } if (!steep) this.walled = false; if (this.walled) { this.combo.pts += 90 * dt; this.combo.live = max(this.combo.live, 0.8); }
   }
-  trick(name, pts, label = name) { const c = this.combo; c.names.push(label); c.pts += pts; c.open = true; c.live = 1.5; this.emit('trick', { name, pts, label }); }
+  trick(name, pts, label = name) { if (this.sea && name === 'Bowl carve') name = label = 'Cutback'; const c = this.combo; c.names.push(label); c.pts += pts; c.open = true; c.live = 1.5; this.emit('trick', { name, pts, label }); }
   scoring(dt) {
     const c = this.combo; if (!c.open) return; if (this.supported && !this.grind) c.live -= dt;
     if (c.live <= 0) { const mult = min(c.names.length, 12), total = Math.round(c.pts / 10) * 10 * mult; this.score += total; this.best = max(this.best, total); this.emit('bank', { total, mult, names: c.names }); this.combo = { names: [], pts: 0, live: 0, open: false }; }

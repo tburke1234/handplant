@@ -2,7 +2,7 @@
 // metal on metal throws a few sparks. Nothing burns. The graphics chip moves everything: once
 // a puff or a spark is born nothing is worked out for it here, so it costs a headset almost nothing.
 import * as THREE from '../vendor/three.module.min.js';
-import { TUNE } from './skater.js?v=15';
+import { TUNE } from './skater.js?v=16';
 const NOISE = 'float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+1.),f.x),f.y); }';
 const { min, max, random, abs } = Math, clamp = (v, a, b) => max(a, min(b, v)), rnd = (a, b) => a + (b - a) * random();
 
@@ -52,7 +52,7 @@ export class Burn {
   // on snow: a track behind you, and a plume from the edge you lean on
   carve(s, dt, me = this.mine ||= {}) {
     const n = s.ground, v = s.speed; if (s.off || !s.grounded || v < 0.4) { me.last = null; me.way = null; return; } P.copy(s.pos).addScaledVector(n, 0.07 - TUNE.wheel); D.copy(s.dir).normalize();
-    if (!me.last) me.last = P.clone(); else { const d = me.last.distanceTo(P); if (d > 2.5) me.last.copy(P); else if (d > (this.lite ? 0.8 : 0.5)) { this.marks.add([me.last.x, me.last.y, me.last.z, this.t], [P.x, P.y, P.z, 1], [n.x, n.y, n.z, 0.17], [3, random(), 0, 0]); me.last.copy(P); } }
+    if (!me.last) me.last = P.clone(); else { const d = me.last.distanceTo(P); if (d > 2.5) me.last.copy(P); else if (d > (this.lite ? 0.8 : 0.5) && !this.wet) { this.marks.add([me.last.x, me.last.y, me.last.z, this.t], [P.x, P.y, P.z, 1], [n.x, n.y, n.z, 0.17], [3, random(), 0, 0]); me.last.copy(P); } }
     const way = Math.atan2(-s.vel.x, -s.vel.z), bend = me.way == null ? 0 : Math.atan2(Math.sin(way - me.way), Math.cos(way - me.way)) / dt; me.way = way; me.lean = (me.lean || 0) + (bend - (me.lean || 0)) * min(1, dt * 9); const hard = clamp(abs(me.lean) * v / 9, 0, 1.6) + (s.braking || s.slide ? 1.2 : 0) + v * 0.012;
     me.owed = (me.owed || 0) + dt * 34 * hard * (this.lite ? 0.45 : 1); T.crossVectors(D, n).multiplyScalar(me.lean > 0 ? 1 : -1); while (me.owed > 1) { me.owed--; W.copy(P).addScaledVector(D, rnd(-0.5, 0.35)).addScaledVector(T, 0.13); V.copy(s.vel).multiplyScalar(rnd(0.45, 0.8)).addScaledVector(T, rnd(0.4, 2.2) * hard).addScaledVector(n, rnd(0.3, 1.5) * min(1.2, 0.35 + hard)); this.spray(W, V, rnd(0.05, 0.13) * (0.7 + hard * 0.5)); }
   }
