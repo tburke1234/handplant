@@ -1,24 +1,25 @@
 // The rider: a head, a body and two long arms. No legs, because the hands do the
 // standing. Posed every frame from the real head and hands.
 import * as THREE from '../vendor/three.module.min.js';
-import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=7';
-import { bytes } from './scene.js?v=7';
-import { TUNE } from './skater.js?v=7';
+import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=8';
+import { bytes } from './scene.js?v=8';
+import { TUNE } from './skater.js?v=8';
 const V = THREE.Vector3, HIDDEN_FROM_SELF = 5, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
-const FUR = new THREE.Color('#37406b');
+const YOU = { fur: '#37406b', face: '#e2b48c', helmet: '#f0553a', vest: '#f5b02e' };
 
 // clothes and skin are painted per pixel from the sculpt's own coordinates, so every edge is crisp
-const lin = h => { const c = new THREE.Color(h); return `vec3(${[c.r, c.g, c.b].map(v => v.toFixed(4)).join(',')})`; }, HUES = `const vec3 FURC=${lin('#37406b')},FACE=${lin('#e2b48c')},CREAM=${lin('#fff1dc')},CORAL=${lin('#f0553a')},MUST=${lin('#f5b02e')},DARK=${lin('#1b2036')};`;
+const lin = h => { const c = new THREE.Color(h); return `vec3(${[c.r, c.g, c.b].map(v => v.toFixed(4)).join(',')})`; }, HUES = `uniform vec3 FURC,FACE,CORAL,MUST; const vec3 CREAM=${lin('#fff1dc')},DARK=${lin('#1b2036')};`;
 const PAINT = {
   head: 'vec3 q=vec3(abs(o.x),o.yz); float f=min(el(o,vec3(0.,-.058,-.07),vec3(.09,.062,.075)),el(q,vec3(.042,.006,-.1),vec3(.052,.044,.07))); f+=.0022*sin(o.x*330.+o.y*170.)*sin(o.y*410.-o.z*250.); c=mix(FURC,FACE,ink(f)); c=mix(c,FACE*.8,ink(el(q,vec3(.14,-.01,.018),vec3(.02,.03,.024)))); c=mix(c,FACE*.22,ink(length(vec2(max(q.x-.03,0.),o.y+.078))-.0052)*step(o.z,-.06)); c*=1.-.35*smoothstep(.02,.0,el(q,vec3(.041,.006,-.098),vec3(.027,.03,.02))+.004)*step(o.z,-.05);',
   helmet: 'float cut=.052-o.y-.352*max(o.z-.03,0.); c=mix(CORAL,DARK,1.-ink(cut+.007)); if(cut<-.009) c=mix(c,CREAM,ink(abs(o.x)-.0135)); c=mix(c,DARK,ink(el(o,vec3(0.,.024,.04),vec3(.1295,.1335,.1395))));',
   body: 'float x=abs(o.x), hem=-.292+.012*cos(o.x*9.), v=max(o.y-(-.012-.55*max(.075-x,0.)*step(o.z,0.)-.12*max(.075-x,0.)),hem-o.y); v=max(v,x-.150-.12*clamp(-o.y-.09,0.,.1)); c=mix(FURC,MUST,ink(v)); c=mix(c,CORAL,ink(max(abs(o.y+.185)-.019,v))); c=mix(c,CREAM,ink(max(abs(o.y+.225)-.008,v))); c=mix(c,CREAM,ink(abs(v+.004)-.004));',
   hand: 'float t=ink(-(o.z+(o.x<-.058&&o.z<.03?.012:.064))); c=mix(FACE*.92,FURC*1.2,t); c=mix(c,CORAL,ink(.064-o.z)); c=mix(c,CREAM,ink(abs(o.z-.064)-.004));',
 };
-export const SELF = { uOwn: { value: 0 } }; const light = { uSun: { value: 1 }, uAmb: { value: 1 }, uOwn: SELF.uOwn };
+export const SELF = { uOwn: { value: 0 } }; let light = { uSun: { value: 1 }, uAmb: { value: 1 }, uOwn: SELF.uOwn }, hue = YOU;      // whoever is being built: each rider has its own light and colours
 function lit(mat, rim = 0, part = '', flip = 1) { // dims the rider in shade; vertex alpha carries soft corner shadows
+  const U = { ...light }; if (part) for (const [k, n] of [['fur', 'FURC'], ['face', 'FACE'], ['helmet', 'CORAL'], ['vest', 'MUST']]) U[n] = { value: new THREE.Color(hue[k]) };
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, light); let f = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSun,uAmb,uOwn;' + (part ? `varying vec3 vO; ${HUES} float el(vec3 p,vec3 c,vec3 r){ return (length((p-c)/r)-1.)*min(r.x,min(r.y,r.z)); } float ink(float d){ float w=fwidth(d)*.75+.0002; return 1.-smoothstep(-w,w,d); }` : ''));
+    Object.assign(s.uniforms, U); let f = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSun,uAmb,uOwn;' + (part ? `varying vec3 vO; ${HUES} float el(vec3 p,vec3 c,vec3 r){ return (length((p-c)/r)-1.)*min(r.x,min(r.y,r.z)); } float ink(float d){ float w=fwidth(d)*.75+.0002; return 1.-smoothstep(-w,w,d); }` : ''));
     if (part) { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvO=position*vec3(${flip.toFixed(1)},1.,1.);`); f = f.replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 o=vO, c=diffuseColor.rgb; ${PAINT[part]} diffuseColor.rgb=c; }`); }
     if (part !== 'hand') f = f.replace('#include <clipping_planes_fragment>', 'if(uOwn>0.&&1./gl_FragCoord.w<uOwn*(.97+.06*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))) discard;');      // your own shoulder never blocks your view
     f = f.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=uSun;'));
@@ -66,7 +67,7 @@ export function makeBoard() {
 const CAP = 5, RINGS = 24 + CAP, SEG = 18, PROFILE = [[0, 0.074], [0.1, 0.081], [0.24, 0.077], [0.42, 0.059], [0.52, 0.056], [0.66, 0.066], [0.8, 0.058], [0.93, 0.043], [1, 0.041]];
 const radius = t => { let i = 1; while (i < PROFILE.length - 1 && PROFILE[i][0] < t) i++; const [a, b] = [PROFILE[i - 1], PROFILE[i]]; return a[1] + (b[1] - a[1]) * smooth((t - a[0]) / (b[0] - a[0])); };
 class Arm {
-  constructor(mat) {
+  constructor(mat, FUR) {
     const n = (RINGS + 1) * (SEG + 1), g = this.g = new THREE.BufferGeometry(), idx = [], col = new Float32Array(n * 4); this.p = new Float32Array(n * 3); this.n = new Float32Array(n * 3);
     for (let a = 0; a <= RINGS; a++) for (let k = 0; k <= SEG; k++) { const i = a * (SEG + 1) + k, c = 1 + 0.2 * smooth((a / RINGS - 0.5) * 2); col.set([FUR.r * c, FUR.g * c, FUR.b * c, 1], i * 4); if (a < RINGS && k < SEG) { const j = i + SEG + 1; idx.push(i, i + 1, j, i + 1, j + 1, j); } }
     g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(this.n, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.setIndex(idx); this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true;
@@ -81,20 +82,22 @@ class Arm {
 const [A1, A2, C1, C2, C3, T1, U1, U2] = Array.from({ length: 8 }, () => new V());
 
 export class Avatar {
-  static async load(scene) { return new Avatar(scene, unpack(await bytes('rider.bin'))); }
-  constructor(scene, g) {
+  static async load(scene, look) { Avatar.shape ||= bytes('rider.bin').then(unpack); return new Avatar(scene, await Avatar.shape, look); }
+  // look: colours for another rider. Without it this is you, and your own head stays out of your own eyes
+  constructor(scene, g, look) {
+    this.light = light = { uSun: { value: 1 }, uAmb: { value: 1 }, uOwn: look ? { value: 0 } : SELF.uOwn }; hue = { ...YOU, ...look }; const cast = !look?.plain;
     this.group = new THREE.Group(); scene.add(this.group); this.own = 0;      // own = 1 while you look out of its eyes
     const skin = (part, flip) => lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }), 1, part, flip), fur = skin(''), gloss = lit(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.18 }), 0, 'helmet'), mk = (geo, mat) => { const o = new THREE.Mesh(geo, mat); o.castShadow = o.receiveShadow = true; this.group.add(o); return o; };
     this.board = makeBoard(); this.group.add(this.board); this.head = mk(g.head, skin('head')); this.helmet = new THREE.Mesh(g.helmet, gloss); this.helmet.castShadow = this.helmet.receiveShadow = true; this.head.add(this.helmet); this.torso = mk(g.body, skin('body'));
     const eye = []; for (const s of [-1, 1]) eye.push(ball(0.0235, '#ffffff', s * 0.041, 0.006, -0.079, 1, 1.12, 0.92, 22), ball(0.0128, '#5a2f16', s * 0.0385, 0.005, -0.0935, 1, 1.1, 0.62, 18), ball(0.0078, '#0b0b10', s * 0.0382, 0.005, -0.0975, 1, 1.1, 0.6, 14), ball(0.0028, '#ffffff', s * 0.0382 + 0.004, 0.011, -0.1015, 1, 1, 0.6, 8)); this.eyes = new THREE.Mesh(merge(eye), lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08 }))); this.head.add(this.eyes);
-    const L = mirror(g.hand); this.arms = [-1, 1].map(side => { const arm = new Arm(fur), hand = mk(side < 0 ? L : g.hand, skin('hand', side < 0 ? -1 : 1)); hand.morphTargetInfluences = [0]; this.group.add(arm.mesh); return { side, arm, hand, q: new THREE.Quaternion(), curl: 0, elbow: new V(), fresh: true }; });
-    for (const o of [this.head, this.helmet, this.eyes, this.torso]) o.layers.set(HIDDEN_FROM_SELF);
+    const L = mirror(g.hand); this.arms = [-1, 1].map(side => { const arm = new Arm(fur, new THREE.Color(hue.fur)), hand = mk(side < 0 ? L : g.hand, skin('hand', side < 0 ? -1 : 1)); hand.morphTargetInfluences = [0]; this.group.add(arm.mesh); return { side, arm, hand, q: new THREE.Quaternion(), curl: 0, elbow: new V(), fresh: true }; });
+    if (!look) for (const o of [this.head, this.helmet, this.eyes, this.torso]) o.layers.set(HIDDEN_FROM_SELF); if (!cast) this.group.traverse(o => { o.castShadow = o.receiveShadow = false; });
     this.right = new V(1, 0, 0); this.swing = new V(); this.swingV = new V(); this.lastVel = new V(); this.blink = 2; this.flipP = new V();
   }
   static seeAll(cam) { cam.layers.enable(HIDDEN_FROM_SELF); }
   static seeSelf(cam) { cam.layers.disable(HIDDEN_FROM_SELF); }
   update(s, dt, probe) {
-    if (probe) { const k = Math.min(1, dt * 10), sky = probe.sky ** 2.2 * 12; light.uSun.value += (probe.sun - light.uSun.value) * k; light.uAmb.value += (clamp(sky / 2.4, 0.42, 1.25) - light.uAmb.value) * k; }
+    if (probe) { const k = Math.min(1, dt * 10), sky = probe.sky ** 2.2 * 12, light = this.light; light.uSun.value += (probe.sun - light.uSun.value) * k; light.uAmb.value += (clamp(sky / 2.4, 0.42, 1.25) - light.uAmb.value) * k; }
     const up = b0.copy(s.up).lerp(UP, 0.35).normalize(); this.board.position.copy(s.boardP); this.board.quaternion.copy(s.boardQ); const lean = s.off ? 0 : s.deckLean || 0; this.board.deck.rotation.z = lean; this.board.deck.position.set(Math.sin(lean) * 0.05, 0.05 - Math.cos(lean) * 0.05, 0);      // the deck leans over trucks that stay flat
     // ---- head
     const H = this.head; H.quaternion.copy(s.headQ); H.position.copy(s.headW).add(d1.set(0, -0.006, 0.09).applyQuaternion(s.headQ)); this.blink -= dt; const lid = this.blink < 0.11 ? 0.12 : 1; if (this.blink < 0) this.blink = 1.6 + (Math.abs(Math.sin(s.pos.x * 7 + s.pos.z * 3)) * 3); this.eyes.scale.y = lid; this.eyes.position.y = lid < 1 ? 0.006 : 0;

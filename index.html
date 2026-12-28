@@ -35,6 +35,11 @@ main p{margin:0;max-width:31em}
 .canvr #play{background:var(--cream);color:var(--night)}
 .cta #bookb{background:rgb(255 241 220/.16);color:var(--cream)}.cta #bookb:hover{background:rgb(255 241 220/.26)}
 body:not(.ready) .cta{visibility:hidden}
+#games{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 8px}
+#games button{min-height:46px;padding:0 18px;border-radius:14px;background:rgb(255 241 220/.13);font-weight:600}
+#games button:hover{background:rgb(255 241 220/.24)}
+#games button[aria-checked=true]{background:var(--mustard);color:var(--night);font-weight:700}
+#what{min-height:1.45em}
 #note{font-size:15px;min-height:1.45em}
 dl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 22px;margin:16px 0 0;padding-top:14px;border-top:2px solid rgb(255 241 220/.22)}
 dt{font-weight:700;color:var(--mustard)}
@@ -46,6 +51,17 @@ dd span{display:none}
 #score{font:400 44px/1 Shrikhand,serif;font-variant-numeric:tabular-nums;text-shadow:0 2px 0 var(--night),0 0 14px rgb(27 32 54/.7)}
 #duckn,#found,#combo{white-space:nowrap;font-weight:700;text-shadow:0 1px 6px rgb(27 32 54/.95)}
 #combo{color:var(--mustard);min-height:1.4em;font-size:20px}
+#mode{display:none;padding:10px 14px;border-radius:16px;background:rgb(27 32 54/.66)}
+#clock{font:400 44px/1 Shrikhand,serif;font-variant-numeric:tabular-nums;text-shadow:0 2px 0 var(--night),0 0 14px rgb(27 32 54/.7)}
+#goal{font-weight:700;color:var(--mustard);margin:2px 0 6px}
+#rows{list-style:none;margin:0;padding:0;font-weight:600}
+#rows li{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+#rows li.you{color:var(--mustard)}#rows li.hot{color:#ff8c72}
+[data-game=tag] #mode,[data-game=blast] #mode,[data-game=race] #mode{display:block}
+body:not([data-game=free]) :is(#score,#found,#duckn){display:none}
+#dot{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:50%;box-shadow:0 0 0 2.5px var(--cream),0 0 0 4px rgb(27 32 54/.7);display:none}
+[data-game=blast] #dot{display:block}
+#shootb{display:none}
 #top .r{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .pill{min-height:44px;padding:0 16px;border-radius:22px;background:rgb(27 32 54/.74);font-weight:600;font-size:15px}
 #shout{position:absolute;inset:15% 16px auto;text-align:center;opacity:0;text-shadow:0 3px 0 var(--night),0 0 24px rgb(27 32 54/.65)}
@@ -65,7 +81,8 @@ dd span{display:none}
 #right button{min-height:54px;padding:0;border-radius:14px;background:rgb(27 32 54/.8);font-weight:700;font-size:14px;order:1}
 #right button.on{background:var(--mustard);color:var(--night)}
 #right #jump{order:2;grid-column:1/5;height:124px;border-radius:34px;background:var(--coral);color:#2b0b04;font-size:21px;line-height:1.15}
-[data-foot=true] #right [data-act]:not(#offb),[data-foot=true] #jump small{display:none}
+[data-game=blast] #right #shootb{display:block;grid-column:1/5;background:var(--mustard);color:var(--night);font-size:18px}
+[data-foot=true] #right [data-act]:not(#offb):not(#shootb),[data-foot=true] #jump small{display:none}
 [data-foot=true] #right #offb{grid-column:1/5}
 #jump small{display:block;font-weight:600;font-size:14px}
 
@@ -93,6 +110,8 @@ dd span{display:none}
 <main>
   <h1>Handplant</h1>
   <p>No legs, no problem. Stand on the board with your hands, shove off the ground, and land 80 tricks before the sun goes down.</p>
+  <div id="games" role="radiogroup" aria-label="Game"></div>
+  <p id="what"></p>
   <div class="cta"><button id="vr">Play in VR</button><button id="play">Play on this screen</button><button id="bookb">Trick list</button></div>
   <p id="note" role="status">Loading the park</p>
   <dl>
@@ -105,19 +124,20 @@ dd span{display:none}
 </main>
 
 <div id="play-ui">
-  <div id="top"><div><div id="score">0</div><div id="found"></div><div id="duckn"></div><div id="combo"></div></div>
+  <div id="top"><div><div id="score">0</div><div id="found"></div><div id="duckn"></div><div id="mode"><div id="clock"></div><div id="goal"></div><ol id="rows"></ol></div><div id="combo"></div></div>
     <div class="r"><button class="pill" id="mute">Sound on</button><button class="pill" data-act="reset">Restart</button><button class="pill" id="quit">Menu</button></div></div>
   <div id="shout" aria-live="polite"><div id="big"></div><div id="small"></div></div>
   <div id="tip"></div>
+  <div id="dot"></div>
   <div id="pads">
     <div id="stick" role="application" aria-label="Steer and push"><div id="nub"></div></div>
-    <div id="right"><button id="jump">Jump<small>swipe in the air</small></button><button data-act="grab">Grab</button><button data-act="body">Flip</button><button data-act="hang">Plant</button><button data-act="off" id="offb">Get off</button></div>
+    <div id="right"><button id="jump">Jump<small>swipe in the air</small></button><button data-act="grab">Grab</button><button data-act="body">Flip</button><button data-act="hang">Plant</button><button data-act="off" id="offb">Get off</button><button data-act="shoot" id="shootb">Shoot</button></div>
   </div>
 </div>
 
 <div id="book" role="dialog" aria-label="Trick list" hidden><div><header><h2>Tricks</h2><span id="bookn"></span><button id="bookx">Close</button></header><div id="list"></div></div></div>
 <noscript>Handplant needs JavaScript.</noscript>
 <script>for (const k of ['error', 'unhandledrejection']) addEventListener(k, () => { if (!document.body.classList.contains('ready')) document.getElementById('note').textContent = 'The park didn\u2019t load. Check your connection and reload. If it still won\u2019t start, try Chrome or update your browser.'; }, true);</script>
-<script type="module" src="game/main.js?v=7"></script>
+<script type="module" src="game/main.js?v=8"></script>
 </body>
 </html>

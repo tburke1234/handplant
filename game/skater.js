@@ -3,9 +3,9 @@
 // It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
 // so a headset, a phone and the demo rider all ride the same board.
 import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=7';
-import { Loose } from './loose.js?v=7'; import { Foot, WALK } from './foot.js?v=7';
-import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=7';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=8';
+import { Loose } from './loose.js?v=8'; import { Foot, WALK } from './foot.js?v=8';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=8';
 
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -164,6 +164,12 @@ export class Skater {
     const you = v.clone().multiplyScalar(why === 'wall' ? 0.25 : 0.72).addScaledVector(n, why === 'wall' ? min(3.4, 1 + hit * 0.25) : 0); you.y = max(you.y, 0) + min(3.4, 1.7 + hit * 0.16);
     const board = v.clone().multiplyScalar(why === 'wall' ? 0.3 : 0.5).addScaledVector(D, side * (1.2 + hit * 0.15)).addScaledVector(n, why === 'wall' ? 1.6 : 0); board.y += 2 + hit * 0.12; const spin = new Vector3((side * 7 + sp) * this.flat.x + D.x * 9, side * 6, (side * 7 + sp) * this.flat.z + D.z * 9);
     this.combo = { names: [], pts: 0, live: 0, open: false }; this.airTricks = 0; this.lastCrash = { why, side }; this.getOff({ you, board, spin }); this.tumble = clamp(0.75 + hit * 0.05, 0.8, 1.25); this.tumbleFor = this.tumble; this.emit('bail', { why, power: clamp(hit / 9, 0.3, 1), p: this.boardP.clone(), n: n.clone() });
+  }
+
+  // shoved by something: a blast, another rider
+  knock(v) {
+    if (this.off) { this.foot.v.add(v); return; } if (this.grind) this.leaveGrind(); this.plant = null; if (this.grounded && v.y > 0.9) { this.takeoff(); this.grounded = false; this.popT = 0; this.airT = 0.04; this.pos.y += 0.02; }
+    this.vel.add(v); if (this.vel.length() > 12) this.vel.setLength(12); this.emit('bump', { power: clamp(v.length() / 6, 0.2, 1) });
   }
 
   // ------------------------------------------------------------ tilting

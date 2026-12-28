@@ -30,6 +30,16 @@ export class Sound {
       case 'leap': this.hiss(t, 'bandpass', 500, 1.2, 0.12 + p * 0.2, 0.18, 1500); break;
       case 'throw': case 'call': this.hiss(t, 'bandpass', 600, 1.4, 0.35, 0.3, 2200); break;
       case 'on': this.hiss(t, 'bandpass', 1200, 1.2, 0.5, 0.06); this.tone(t, 'triangle', 200, 90, 0.4, 0.1); break;
+      case 'count': this.tone(t, 'triangle', 523, 523, 0.3, 0.16); break;
+      case 'go': for (const f of [784, 1047]) this.tone(t, 'triangle', f, f, 0.26, 0.4); break;
+      case 'gate': this.tone(t, 'triangle', 880, 880, 0.2, 0.12); this.tone(t + 0.07, 'triangle', 1319, 1319, 0.2, 0.22); break;
+      case 'tag': this.tone(t, 'square', 220, 440, 0.16, 0.12); this.tone(t + 0.1, 'triangle', 660, 330, 0.3, 0.25); this.hiss(t, 'lowpass', 1400, 0.7, 0.4, 0.08); break;
+      case 'shoot': this.tone(t, 'sawtooth', 900, 160, 0.26 * p, 0.14); this.hiss(t, 'bandpass', 1500, 1, 0.55 * p, 0.09, 500); this.tone(t, 'sine', 180, 60, 0.6 * p, 0.12); break;
+      case 'boom': this.tone(t, 'sine', 150, 42, 0.75 * p, 0.26); this.hiss(t, 'lowpass', 1800, 0.7, 0.8 * p, 0.24, 200); break;
+      case 'hit': this.tone(t, 'triangle', 1175, 1175, 0.24, 0.08); this.tone(t + 0.05, 'triangle', 1568, 1568, 0.2, 0.12); break;
+      case 'hurt': this.tone(t, 'sawtooth', 300, 90, 0.26, 0.25); this.hiss(t, 'lowpass', 900, 0.8, 0.5, 0.14); break;
+      case 'win': [0, 4, 7, 12, 16].forEach((s, i) => { const f = 523 * 2 ** (s / 12); this.tone(t + i * 0.09, 'triangle', f, f, 0.24, 0.45); }); break;
+      case 'lose': [7, 3, 0].forEach((s, i) => { const f = 330 * 2 ** (s / 12); this.tone(t + i * 0.14, 'triangle', f, f, 0.22, 0.35); }); break;
       case 'duck': this.squeak(t, 1); this.squeak(t + 0.14, 1.25); break;
       case 'squeak': this.squeak(t, 1.1, 0.12); break;
       case 'trick': { const s = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22]; const f = 392 * 2 ** (s[Math.min(this.note++, 9)] / 12); this.tone(t, 'triangle', f, f, 0.17, 0.22); this.tone(t, 'sine', f * 2, f * 2, 0.07, 0.3); break; }
