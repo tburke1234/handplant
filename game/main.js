@@ -18,7 +18,7 @@ const damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt)), clamp = (v,
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.54; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor');
-const scene = new THREE.Scene(), post = new Post(renderer); post.on = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
+const scene = new THREE.Scene(), post = new Post(renderer); post.on = !headset && renderer.extensions.has('EXT_color_buffer_float') || !headset && renderer.extensions.has('EXT_color_buffer_half_float');
 const [park, avatar] = await Promise.all([buildScene(scene, renderer, { shadow: coarse && !headset ? 768 : 1024 }), Avatar.load(scene)]);
 const rig = new THREE.Group(), eye = new THREE.PerspectiveCamera(82, 1, 0.04, 700), cam = new THREE.PerspectiveCamera(54, 1, 0.05, 700); rig.add(eye); scene.add(rig); Avatar.seeAll(cam);
 const skater = new Skater(), driver = new Driver(skater), hud = new Hud(scene, park.board), ducks = park.ducks(skater.ducks.length), demo = new Demo(skater, driver);
@@ -107,10 +107,12 @@ function stand(face) { skater.calibrate(xr.head.p); if (face) { const f = new TH
 async function enterVR() {
   wake(); $('vr').disabled = true;
   try {
-    const session = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'bounded-floor'] });
-    session.addEventListener('end', () => { setMode('menu'); $('vr').disabled = false; }); renderer.xr.setFoveation(1); await renderer.xr.setSession(session);
-    try { const r = session.supportedFrameRates; if (r && session.updateTargetFrameRate) await session.updateTargetFrameRate([...r].filter(f => f <= 90).pop() || 72); } catch { /* keep the default */ }
+    const session = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['layers', 'hand-tracking', 'bounded-floor'] });
+    session.addEventListener('end', () => { setMode('menu'); $('vr').disabled = false; }); renderer.xr.setFoveation(1);
+    try { await renderer.xr.setSession(session); } catch (e) { // this browser says it has the newer layers screen but refuses it: use the classic one
+      const L = window.XRWebGLBinding?.prototype; if (!L || !('createProjectionLayer' in L)) throw e; delete L.createProjectionLayer; await renderer.xr.setSession(session); }
     xr.settle = 0; xr.ready = false; setMode('xr');
+    try { const r = session.supportedFrameRates; if (r?.length && session.updateTargetFrameRate) session.updateTargetFrameRate([...r].filter(f => f <= 90).pop() || 72)?.catch?.(() => {}); } catch { /* keep the default */ }      // never wait for this: some headsets answer only once frames flow
   } catch (err) { $('vr').disabled = false; note(err?.name === 'SecurityError' || err?.name === 'NotAllowedError' ? 'The browser blocked VR on this page. Open the game in its own tab, then try again.' : 'VR didn\u2019t start. Check the headset is on and awake, then try again.'); }
 }
 const note = t => { $('note').textContent = t; };
@@ -192,7 +194,8 @@ export function tick(dt, frame) {
 }
 const seen = {}, text = (id, t) => { if (seen[id] !== t) { seen[id] = t; $(id).textContent = t; } }, eyePitch = new THREE.Object3D();
 export const activeCamera = () => mode === 'xr' || (mode === 'play' && firstPerson) ? eye : cam;
-export function draw() { const c = activeCamera(); if (mode === 'xr') { renderer.setRenderTarget(null); renderer.render(scene, c); return; } if (c === eye) { eye.rotateX(-0.42); eye.updateMatrixWorld(); } post.render(scene, c); if (c === eye) eye.rotateX(0.42); }
+export function draw() { const c = activeCamera(); if (renderer.xr.isPresenting) { renderer.render(scene, eye); return; }      // three.js has already picked the headset's own screen: never switch away from it here
+  if (c === eye) { eye.rotateX(-0.42); eye.updateMatrixWorld(); } post.render(scene, c); if (c === eye) eye.rotateX(0.42); }
 let last = 0; const loop = (t, frame) => { const ms = last ? t - last : 16.7, dt = Math.min(0.05, ms / 1000); last = t; if (dt <= 0) return; tick(dt, frame); draw(); pace(ms, dt); };
 export const game = { THREE, scene, renderer, rig, eye, cam, skater, driver, demo, avatar, hud, park, post, tick, draw, setMode, Avatar, xr, vignette, act, found, get mode() { return mode; }, get sound() { return sound; } };
 
