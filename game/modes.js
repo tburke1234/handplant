@@ -1,18 +1,19 @@
-// The games: tag, blasters and the points race. Only the rules live here; stage.js draws them.
+// The games: tag, battles and the points race. Only the rules live here; stage.js draws them.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { sdf } from './park.js?v=13';
-import { Bot } from './bot.js?v=13';
-import { POINTS, FINISH, hitBy } from './course.js?v=13';
-import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=13';
-import { TUNE } from './skater.js?v=13';
-import { Builder, MOST } from './build.js?v=13';
-import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=13';
+import { sdf } from './park.js?v=14';
+import { Bot } from './bot.js?v=14';
+import { POINTS, FINISH, hitBy } from './course.js?v=14';
+import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=14';
+import { TUNE } from './skater.js?v=14';
+import { ARMS, KINDS, paceOf } from './arms.js?v=14';
+import { Builder, MOST } from './build.js?v=14';
+import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=14';
 const { min, max, abs, hypot, random, atan2, ceil, floor, PI } = Math, clamp = (v, a, b) => max(a, min(b, v)), V = () => new Vector3(), UP = new Vector3(0, 1, 0), bell = () => (random() + random() + random() - 1.5) / 1.5;
 export const GAMES = {
   free: { name: 'Free skate', what: 'The whole park to yourself. Find every trick.', brief: 'The whole park to yourself' },
   obby: { name: 'Obby', what: 'Nine obstacles high over the beach. Fall and you go back to the last checkpoint.', brief: 'Nine obstacles, beat your best time' },
   tag: { name: 'Tag', what: 'One rider is it. Get close to pass it on. Least time as it wins.', brief: 'Least time as it wins' },
-  blast: { name: 'Blasters', what: 'Knock the others off their boards. First to 7 wins.', brief: 'First to 7 knock-offs wins' },
+  blast: { name: 'Battle', what: 'Pistols, bows and swords. Knock the others off their boards, first to 7 wins.', brief: 'Pistols, bows and swords, first to 7' },
   snow: { name: 'Snowboard', what: 'Race down the mountain. Speed gates give you a boost, first to the bottom wins.', brief: 'First to the bottom wins' },
   sandbox: { name: 'Snow sandbox', what: 'The whole mountain to yourself. Build your own kickers and rails, then ride them.', brief: 'Build jumps and rails, ride them' },
   race: { name: 'Points race', what: 'Three laps through the gates. Gates and tricks both score, highest points wins.', brief: 'Gates and tricks, highest points wins' },
@@ -33,9 +34,9 @@ export class Modes {
   say(big, small, tone, quiet) { this.out.push({ type: 'say', big, small, tone, quiet }); }
   noise(name, power = 0.7) { this.out.push({ type: 'noise', name, power }); }
   start(game) {
-    this.game = GAMES[game] ? game : 'free'; this.shots.length = 0; this.point = null; this.goal = this.clock = ''; this.builder.show(this.game === 'sandbox'); if (!this.on) { this.phase = 'off'; this.riders = [this.you]; Object.assign(TUNE, WHEELS); return; } const snow = this.snowy, alone = game === 'obby' || game === 'sandbox'; Object.assign(TUNE, snow ? SNOW : WHEELS); if (!alone && !snow) grid(); Object.assign(this, { cp: 0, falls: 0, hurtT: 0 });
+    this.game = GAMES[game] ? game : 'free'; this.shots.length = 0; this.point = null; this.goal = this.clock = ''; this.builder.show(this.game === 'sandbox'); this.lock = null; if (this.game !== 'blast') { this.you.weapon = null; this.you.draw = 0; } if (!this.on) { this.phase = 'off'; this.riders = [this.you]; Object.assign(TUNE, WHEELS); return; } const snow = this.snowy, alone = game === 'obby' || game === 'sandbox'; Object.assign(TUNE, snow ? SNOW : WHEELS); if (!alone && !snow) grid(); Object.assign(this, { cp: 0, falls: 0, hurtT: 0 });
     if (!alone) this.bots ||= NAMES.map(n => { const b = new Bot(n); return { name: n, bot: b, s: b.s }; }); this.riders = alone ? [this.you] : [this.you, ...this.bots.slice(0, this.count)];
-    this.riders.forEach((r, i) => { const [x, z, yaw, y = 0] = game === 'obby' ? [POINTS[0].x, POINTS[0].z, POINTS[0].yaw, POINTS[0].y] : game === 'sandbox' ? [midX(CAMP), CAMP, downAt(CAMP), snowY(midX(CAMP), CAMP)] : snow ? (u => [midX(4) + u, 4, 0, snowY(midX(4) + u, 4)])([-0.7, 0.7, -2.1, 2.1][i]) : START[game][i]; Object.assign(r, { i, time: 0, ko: 0, far: 0, boost: 0, hits: HITS, shield: 0, cool: 0, gate: 0, lap: 0, pts: 0, done: 0, off: 0, thinkT: 0, aimT: 0, aimAt: null, down: false, immune: 0 }); if (r.bot) { r.bot.lane = snow ? [0, 1.6, -1.8, 0.2][i] : null; r.bot.place(x, z, yaw, 0, y); r.bot.show = 0.6; r.bot.waiting = true; r.bot.point = null; } else this.place({ x, y, z, yaw }); });
+    this.riders.forEach((r, i) => { const [x, z, yaw, y = 0] = game === 'obby' ? [POINTS[0].x, POINTS[0].z, POINTS[0].yaw, POINTS[0].y] : game === 'sandbox' ? [midX(CAMP), CAMP, downAt(CAMP), snowY(midX(CAMP), CAMP)] : snow ? (u => [midX(4) + u, 4, 0, snowY(midX(4) + u, 4)])([-0.7, 0.7, -2.1, 2.1][i]) : START[game][i]; Object.assign(r, { i, time: 0, ko: 0, far: 0, boost: 0, hits: HITS, shield: 0, cool: 0, gate: 0, lap: 0, pts: 0, done: 0, off: 0, thinkT: 0, aimT: 0, aimAt: null, down: false, immune: 0, weapon: game === 'blast' ? r.bot ? KINDS[(i + 2) % 3] : KINDS.includes(r.weapon) ? r.weapon : 'gun' : null, draw: 0, swing: null, guard: 0, leapT: 0, foe: null }); if (r.bot) { r.bot.lane = snow ? [0, 1.6, -1.8, 0.2][i] : null; r.bot.place(x, z, yaw, 0, y); r.bot.show = 0.6; r.bot.waiting = true; r.bot.point = null; } else this.place({ x, y, z, yaw }); });
     this.phase = 'count'; this.fell = false; this.since = 0; this.t = 0; this.beat = 4; this.end = null; this.it = null; this.finished = 0; if (game === 'tag') this.it = this.riders[1 + floor(random() * (this.riders.length - 1))];
     if (game === 'sandbox') { this.phase = 'go'; this.you.s.score = 0; this.goal = GAMES.sandbox.name; this.say('Snow sandbox', 'Build it, then ride it'); }      // nothing to win, so nothing to wait for
   }
@@ -112,34 +113,64 @@ export class Modes {
   }
   pass(r, why) { const was = this.it; was.immune = 2.5; this.it = r; r.wait = 1.4; r.prey = null; r.thinkT = 0; this.since = this.t; this.noise('tag'); this.out.push({ type: 'tag', r }); if (r.you) this.say('You\u2019re it', why || `${was.name} got you`, '#f0553a'); else if (was.you) this.say('Got it', `${r.name} is it now. Go`, '#f5b02e'); else this.say(`${r.name} is it`, '', null, true); }
 
-  // ------------------------------------------------------------ blasters
+  // ------------------------------------------------------------ the battle: pistols, bows and swords
+  get armed() { return this.game === 'blast' && this.phase === 'go'; }
+  gear(r, kind) { if (!ARMS[kind]) return; r.weapon = kind; r.draw = 0; r.swing = null; r.cool = max(r.cool || 0, 0.15); }
   blast(dt) {
-    const { riders, you } = this; this.clock = time(180 - this.t); this.goal = you.down ? 'Knocked off' : you.shield > 0 ? 'Shield up' : `${you.hits} ${you.hits === 1 ? 'hit' : 'hits'} left`;
-    for (const r of riders) {
-      r.cool -= dt; r.shield = max(0, r.shield - dt); if (r.down) { r.down += dt; if (!r.s.off || r.down > 7) { r.down = false; r.hits = HITS; r.shield = 2.5; } }
-      if (r.hits < HITS && !r.down) { r.heal = (r.heal || 0) + dt; if (r.heal > 7) { r.heal = 0; r.hits++; } }
-      if (!r.bot) continue; const b = r.bot, p = r.s.pos; r.thinkT -= dt; r.aimT -= dt;
-      if (r.thinkT <= 0 || !r.foe || r.foe.down) { r.thinkT = 2.5 + random() * 2; let far = 1e9; for (const q of riders) if (q !== r && !q.down) { const d = q.s.pos.distanceTo(p) * (0.7 + random() * 0.7); if (d < far) { far = d; r.foe = q; } } const f = r.foe?.s.pos || p, a = random() * 6.28, R = 6 + random() * 5; b.goal = { x: f.x + Math.cos(a) * R, z: f.z + Math.sin(a) * R }; }
-      b.pace = 5.2; b.show = 0.5; const f = r.foe; b.point = null; if (!f || r.s.off || f.down) continue; mid(f, C); this.muzzle(r, P); const d = C.distanceTo(P); if (d > 24 || !this.sees(P, C)) { r.aimT = max(r.aimT, 0.35); continue; }
-      C.addScaledVector(f.s.vel, d / SHOT * 0.85); D.subVectors(C, P).normalize(); (r.aimAt ||= V()).copy(D); b.point = r.aimAt; if (r.aimT <= 0) { r.aimT = 1.1 + random() * 1.3; const e = (f.you ? 0.075 : 0.055) + d * 0.0015; D.x += bell() * e; D.y += bell() * e * 0.7; D.z += bell() * e; this.fire(r, P, D.normalize()); }
-    }
+    const { riders, you } = this; this.clock = time(180 - this.t); this.goal = you.down ? 'Knocked off' : you.shield > 0 ? 'Shield up' : `${you.hits} ${you.hits === 1 ? 'hit' : 'hits'} left`; this.fight(dt);
     this.point = null; if (this.t >= 180 || riders.some(r => r.ko >= FIRST_TO)) { const best = riders.reduce((a, b) => b.ko > a.ko ? b : a); this.finish(best, best.you ? `${best.ko} knock-offs` : `You got ${you.ko}`); }
   }
-  muzzle(r, out) { const h = r.s.hands[1]; return out.copy(r.s.headW).addScaledVector(UP, -0.2).lerp(h.show, h.on ? 0.15 : 0.7); }
+  // everything armed riders do, wherever they are
+  fight(dt) {
+    for (const r of this.riders) {
+      r.cool -= dt; r.leapT = max(0, (r.leapT || 0) - dt); r.guard = max(0, (r.guard || 0) - dt); r.shield = max(0, r.shield - dt); if (r.down) { r.down += dt; if (!r.s.off || r.down > 7) { r.down = false; r.hits = HITS; r.shield = 2.5; if (r.bot) this.gear(r, KINDS[(KINDS.indexOf(r.weapon) + 1) % 3]); } }
+      if (r.hits < HITS && !r.down) { r.heal = (r.heal || 0) + dt; if (r.heal > 7) { r.heal = 0; r.hits++; } }
+      if (r.swing != null) { r.swing += dt; if (r.swing > 0.09 && r.swing < 0.24) this.cut(r); if (r.swing > 0.36) r.swing = null; }
+      if (r.bot && r.weapon) this.duel(r, dt);
+    }
+  }
+  // one of the others, picking somebody and going for them
+  duel(r, dt) {
+    const b = r.bot, p = r.s.pos, kind = r.weapon; r.thinkT -= dt; r.aimT -= dt;
+    if (r.thinkT <= 0 || !r.foe || r.foe.down) { r.thinkT = 2.5 + random() * 2; let far = 1e9; r.foe = null; for (const q of this.riders) if (q !== r && !q.down) { const d = q.s.pos.distanceTo(p) * (0.7 + random() * 0.7); if (d < far) { far = d; r.foe = q; } } const f = r.foe?.s.pos || p, a = random() * 6.28, R = kind === 'bow' ? 8 + random() * 5 : 5 + random() * 5; if (b.lane == null) b.goal = { x: f.x + Math.cos(a) * R, z: f.z + Math.sin(a) * R }; }
+    b.pace = 4.8; b.show = 0.5; const f = r.foe; b.point = null; if (!f || r.s.off || f.down) { r.draw = 0; return; } mid(f, C); this.muzzle(r, P); const d = C.distanceTo(P); (r.aimAt ||= V()).subVectors(C, P).normalize(); b.point = r.aimAt; b.d.blade = kind === 'sword' ? r : null; b.d.fist = true;
+    if (kind === 'sword') { if (b.lane == null) { b.goal = { x: f.s.pos.x + f.s.vel.x * 0.3, z: f.s.pos.z + f.s.vel.z * 0.3 }; b.pace = 6.4; } if (d < 2 && r.aimT <= 0 && this.swing(r, r.aimAt)) r.aimT = 1.2 + random(); return; }
+    if (d > 26 || !this.sees(P, C)) { r.aimT = max(r.aimT, 0.35); r.draw = max(0, r.draw - dt * 2); return; }
+    if (kind === 'bow') { r.draw = min(1, r.draw + dt / 0.95); if (r.draw < 1) return; } if (r.aimT > 0) return;
+    r.aimT = 1.2 + random() * 1.4; const e = (f.you ? 0.07 : 0.05) + d * 0.0014, pw = r.draw || 1; this.lead(r, f, P, D, pw); D.x += bell() * e; D.y += bell() * e * 0.6; D.z += bell() * e; this.fire(r, P, D.normalize(), pw);
+  }
+  muzzle(r, out) { const h = r.s.hands[1]; return out.copy(r.s.headW).addScaledVector(UP, -0.2).lerp(h.show, h.on ? 0.15 : 0.8); }
   sees(a, b) { E.subVectors(b, a); const L = E.length(); E.divideScalar(L); let t = 0.3; for (let i = 0; i < 40 && t < L - 0.4; i++) { const d = sdf(a.x + E.x * t, a.y + E.y * t, a.z + E.z * t); if (d < 0.04) return false; t += max(d, 0.12); } return true; }
-  fire(r, from, dir) {
-    if (this.game !== 'blast' || this.phase !== 'go' || r.cool > 0 || r.down) return false; r.cool = 0.3; r.shield = 0; const v = dir.clone().multiplyScalar(SHOT); v.addScaledVector(r.s.vel, 0.35); this.shots.push({ p: from.clone(), v, r, t: 0 }); if (this.shots.length > 40) this.shots.shift();
-    r.s.vel.addScaledVector(dir, r.s.supported ? -0.35 : -0.8); const near = 1 - from.distanceTo(this.you.s.pos) / 26; if (near > 0) this.noise('shoot', r.you ? 0.8 : near * 0.5); this.out.push({ type: 'flash', p: from.clone(), r }); return true;
+  // help with aiming: whoever is nearest to where you point, if that is near enough
+  pick(r, from, dir, cone) {
+    let best = null, least = cone; for (const q of this.riders) if (q !== r && !q.down) { mid(q, T1); T2.subVectors(T1, from); const d = T2.length(); if (d < 0.4 || d > 48) continue; const a = Math.acos(clamp(T2.dot(dir) / d, -1, 1)) - Math.atan(0.42 / d); if (a < least && this.sees(from, T1)) { least = a; best = q; } } return best;
+  }
+  // which way to shoot so that it gets there: ahead of a moving rider, and high enough for an arrow
+  lead(r, q, from, out, draw = 1) { const v = paceOf(r.weapon, draw); mid(q, T1); let t = T1.distanceTo(from) / v; for (let i = 0; i < 2; i++) { T2.copy(T1).addScaledVector(q.s.vel, t); t = T2.distanceTo(from) / v; } T2.y += 0.5 * ARMS[r.weapon].fall * t * t; return out.subVectors(T2, from).normalize(); }
+  loft(r, from, to, out, draw = 1) { const t = from.distanceTo(to) / paceOf(r.weapon, draw); return out.subVectors(to, from).setY(to.y - from.y + 0.5 * ARMS[r.weapon].fall * t * t).normalize(); }
+  fire(r, from, dir, draw = 1) {
+    const kind = r.weapon; if (!this.armed || !ARMS[kind]?.speed || r.cool > 0 || r.down) return false; r.cool = ARMS[kind].cool; r.shield = 0; r.draw = 0; this.shots.push({ p: from.clone(), v: dir.clone().multiplyScalar(paceOf(kind, draw)), r, t: 0, kind, hurt: kind === 'bow' && draw > 0.75 ? 2 : 1 }); if (this.shots.length > 40) this.shots.shift();
+    const near = 1 - from.distanceTo(this.you.s.pos) / 26; if (near > 0) this.noise(kind, r.you ? 0.8 : near * 0.45); if (kind === 'gun') this.out.push({ type: 'flash', p: from.clone(), d: dir.clone(), r }); return true;
   }
   fly(dt) {
-    for (const k of this.shots) { k.t += dt; const L = k.v.length() * dt, n = ceil(L / 0.22); for (let i = 0; i < n && !k.dead; i++) { k.p.addScaledVector(k.v, dt / n); if (sdf(k.p.x, k.p.y, k.p.z) < 0.06) { this.boom(k, null); break; } for (const r of this.riders) if (r !== k.r && mid(r, C).distanceTo(k.p) < 0.46) { this.boom(k, r); break; } } if (k.t > 1.6) k.dead = true; }
+    for (const k of this.shots) { k.t += dt; const a = ARMS[k.kind]; k.v.y -= a.fall * dt; const L = k.v.length() * dt, n = ceil(L / 0.2);
+      for (let i = 0; i < n && !k.dead; i++) { k.p.addScaledVector(k.v, dt / n); if (sdf(k.p.x, k.p.y, k.p.z) < 0.04) { k.dead = true; const near = 1 - k.p.distanceTo(this.you.s.pos) / 20; if (near > 0) this.noise('thud', near * 0.5); this.out.push({ type: 'stuck', p: k.p.clone(), v: k.v.clone(), kind: k.kind, r: k.r }); break; }
+        for (const r of this.riders) { if (r === k.r) continue; const d = off(r, k.p); if (r.guard > 0 && d < 0.95) { k.r = r; k.t = 0; const back = this.pick(r, k.p, D.copy(k.v).negate().normalize(), 0.9); if (back) D.subVectors(mid(back, C), k.p).normalize(); k.v.copy(D).multiplyScalar(a.speed); this.noise('clang'); this.out.push({ type: 'clang', p: k.p.clone() }); break; }      // a swung sword knocks shots back
+          if (d < 0.4) { k.dead = true; this.strike(r, k.r, k.hurt, C.copy(k.v).normalize(), a.push * (0.7 + 0.3 * k.hurt), k.p); break; } } } if (k.t > a.life || k.p.y < -40) k.dead = true; }
     this.shots = this.shots.filter(k => !k.dead);
   }
-  boom(k, hit) {
-    k.dead = true; const near = 1 - k.p.distanceTo(this.you.s.pos) / 24; if (near > 0) this.noise('boom', near * 0.8); this.out.push({ type: 'boom', p: k.p.clone(), r: k.r }); if (this.phase !== 'go') return;
-    for (const r of this.riders) { mid(r, C); const d = C.distanceTo(k.p); if (r !== hit && d > 1.6) continue; const own = r === k.r; D.subVectors(C, k.p); if (r === hit) D.copy(k.v); D.normalize(); const w = r === hit ? 4.6 : (1 - d / 1.6) * (own ? 5.2 : 3.4); D.multiplyScalar(w); D.y = max(D.y, 0) + w * (own ? 0.35 : 0.4); r.s.knock(D); if (r !== hit || r.shield > 0 || r.down) continue;
-      r.hits--; r.heal = 0; this.out.push({ type: 'hit', r, by: k.r }); if (r.you) this.noise('hurt'); else if (k.r.you) this.noise('hit');
-      if (r.hits <= 0) { r.down = 0.01; k.r.ko++; D.copy(k.v).setY(0).normalize(); r.s.crash('shot', 6, D.clone()); if (k.r.you) this.say('Knocked off', `${r.name}. That\u2019s ${k.r.ko}`, '#f5b02e'); else if (r.you) this.say('Knocked off', `${k.r.name} got you`, '#f0553a'); } }
+  // ---- swords
+  swing(r, dir) { if (!this.armed || r.weapon !== 'sword' || r.cool > 0 || r.down) return false; r.cool = ARMS.sword.cool; r.shield = 0; r.swing = 0; r.guard = 0.26; r.way = -(r.way || -1); r.cutHit = []; (r.cutAt ||= V()).copy(dir); const near = 1 - r.s.pos.distanceTo(this.you.s.pos) / 16; if (near > 0) this.noise('swing', r.you ? 0.7 : near * 0.4); return true; }
+  cut(r) { const a = ARMS.sword; T3.copy(r.s.headW).addScaledVector(UP, -0.25); for (const q of this.riders) { if (q === r || q.down || r.cutHit.includes(q)) continue; mid(q, C).sub(T3); const d = C.length(); if (d > a.reach || (d > 0.7 && C.dot(r.cutAt) / d < 0.45)) continue; r.cutHit.push(q); this.strike(q, r, a.hurt, C.setY(0).normalize(), a.push); } }
+  // jump at somebody: how a sword catches a rider who is rolling away
+  leap(r, dir) { if (!this.armed || r.leapT > 0 || r.down || r.s.off || !r.s.supported) return false; const q = this.pick(r, r.s.headW, dir, ARMS.sword.cone); r.leapT = 1.1; if (q) { mid(q, C).sub(r.s.pos).setY(0); C.addScaledVector(q.s.vel, 0.3); } else C.copy(dir).setY(0).normalize().multiplyScalar(3); const d = C.length(); if (d < 0.1) return false; C.multiplyScalar(clamp(d * 2.2, 3, 7.5) / d); D.copy(r.s.vel).setY(0); C.sub(D.multiplyScalar(0.8)); if (C.length() > 9) C.setLength(9); C.y = 2.1; r.s.knock(C); r.s.sure = true; if (r.you) this.noise('swing', 0.9); return true; }
+  // a real blade in a real hand: did it pass through anybody?
+  slice(r, a, b, dir) { for (const q of this.riders) { if (q === r || q.down || (q.sliced || 0) > this.moving) continue; for (let i = 0; i <= 6; i++) { T4.lerpVectors(a, b, i / 6); if (off(q, T4) < 0.46) { q.sliced = this.moving + 0.45; this.strike(q, r, ARMS.sword.hurt, dir, ARMS.sword.push, T4); return q; } } } return null; }
+  // somebody is hit, whatever by
+  strike(q, r, hurt, dir, push, at) {
+    if (q.down) return; D.copy(dir).multiplyScalar(push); D.y = max(D.y, 0) + push * 0.32; const N = dir.clone().setY(0); if (N.lengthSq() < 1e-4) N.copy(UP); else N.normalize(); q.s.knock(D); if (q.shield > 0) { this.noise('clang', 0.5); return; }
+    q.hits -= hurt; q.heal = 0; this.out.push({ type: 'hit', r: q, by: r, p: (at || mid(q, C)).clone() }); if (q.you) this.noise('hurt'); else if (r.you) this.noise('hit');
+    if (q.hits <= 0) { q.down = 0.01; r.ko++; q.s.crash('shot', 6, N); if (r.you) this.say('Knocked off', `${q.name}. That\u2019s ${r.ko}`, '#f5b02e'); else if (q.you) this.say('Knocked off', `${r.name} got you`, '#f0553a'); }
   }
 
   // ------------------------------------------------------------ the race
@@ -152,4 +183,6 @@ export class Modes {
     if (left <= 0 || riders.every(r => r.done)) { const best = riders.reduce((a, b) => this.points(b) > this.points(a) ? b : a); this.finish(best, `You scored ${this.points(you).toLocaleString('en')}`); }
   }
 }
-export const SHOT = 24; const C2 = V();
+const C2 = V(), T1 = V(), T2 = V(), T3 = V(), T4 = V();
+// how far a point is from a rider, taken as an upright shape from board to head
+const off = (r, p) => { const a = r.s.off ? T1.copy(r.s.headW).addScaledVector(UP, -0.7) : T1.copy(r.s.pos), b = r.s.headW; T2.subVectors(b, a); const t = clamp(T3.subVectors(p, a).dot(T2) / max(T2.lengthSq(), 1e-6), 0, 1); return T3.copy(a).addScaledVector(T2, t).distanceTo(p); };

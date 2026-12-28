@@ -1,9 +1,9 @@
 // The rider: a head, a body and two long arms. No legs, because the hands do the
 // standing. Posed every frame from the real head and hands.
 import * as THREE from '../vendor/three.module.min.js';
-import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=13';
-import { bytes } from './scene.js?v=13';
-import { TUNE } from './skater.js?v=13';
+import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=14';
+import { bytes } from './scene.js?v=14';
+import { TUNE } from './skater.js?v=14';
 const V = THREE.Vector3, HIDDEN_FROM_SELF = 5, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const YOU = { fur: '#37406b', face: '#e2b48c', helmet: '#f0553a', vest: '#f5b02e' };
 
@@ -119,7 +119,7 @@ export class Avatar {
       { const c = f.dot(arm), most = firm > 0.5 ? -0.2 : 0.42; if (c < most) { f.addScaledVector(arm, -c).normalize(); f.multiplyScalar(Math.sqrt(1 - most * most)).addScaledVector(arm, most); } }
       f.addScaledVector(u, -f.dot(u)); if (f.lengthSq() < 0.02) f.copy(arm).addScaledVector(u, -arm.dot(u)); if (f.lengthSq() < 0.02) f.copy(F); f.normalize(); d4.crossVectors(f, u).normalize(); M.makeBasis(d4, u, d5.copy(f).negate()); Q.setFromRotationMatrix(M); if (a.fresh) { a.q.copy(Q); a.fresh = false; } a.q.slerp(Q, 1 - Math.exp(-dt * 26));
       const drop = (1 - smooth(h.mix)) * (h.push ? 0.035 : h.touch ? 0.066 : 0.03), H2 = a.hand; H2.quaternion.copy(a.q); H2.position.copy(h.show).addScaledVector(d5.set(0, 1, 0).applyQuaternion(a.q), -drop);
-      a.curl += ((h.holding ? 0.7 : h.flat > 0.5 ? h.grip ? 0.22 : 0 : h.grip || h.trigger ? 0.9 : 0.2) - a.curl) * (1 - Math.exp(-dt * 18)); H2.morphTargetInfluences[0] = a.curl;
+      a.curl += ((h.holding ? 0.7 : h.flat > 0.5 ? h.grip ? 0.22 : 0 : h.armed ? 0.78 : h.grip || h.trigger ? 0.9 : 0.2) - a.curl) * (1 - Math.exp(-dt * 18)); H2.morphTargetInfluences[0] = a.curl;
       const w = j4.set(0, 0.049, 0.094).applyQuaternion(a.q).add(H2.position); d1.subVectors(w, sh); const D = d1.length() || 1e-4, k = Math.max(1, D / 0.6 * 1.015), l1 = 0.3 * k, x = D / 2, hgt = Math.sqrt(Math.max(0.0004, l1 * l1 - x * x)); d1.divideScalar(D);
       const pole = d3.copy(R).multiplyScalar(side * (this.own ? 0.75 : 1)).addScaledVector(F, this.own ? -0.75 : -0.42).addScaledVector(up, this.own ? -0.7 : 0.12); pole.addScaledVector(d1, -pole.dot(d1)).normalize(); const e = j5.copy(sh).addScaledVector(d1, x).addScaledVector(pole, hgt); if (a.elbow.lengthSq() === 0 || a.elbow.distanceTo(e) > 0.6) a.off = null; d5.subVectors(e, sh); a.off = a.off ? a.off.lerp(d5, 1 - Math.exp(-dt * 30)) : d5.clone(); e.copy(sh).add(a.off); a.elbow.copy(e); a.arm.bend(sh, e, w, F);
     });

@@ -3,9 +3,9 @@
 // It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
 // so a headset, a phone and the demo rider all ride the same board.
 import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=13';
-import { Loose } from './loose.js?v=13'; import { Foot, WALK } from './foot.js?v=13';
-import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=13';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=14';
+import { Loose } from './loose.js?v=14'; import { Foot, WALK } from './foot.js?v=14';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=14';
 
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -64,6 +64,9 @@ export class Skater {
       this.yaw = wrap(this.yaw + a); for (const h of this.hands) for (const p of [h.pos, h.lock]) if (p) p.sub(this.headW).applyAxisAngle(UP, a).add(this.headW); this.toWorldDir(this.lastHead || D.set(0, 0, 0), D); this.rig.copy(this.headW).sub(D); return; }
     this.yaw = wrap(this.yaw + a); this.turned = (this.turned || 0) + a; if (!this.autoTurn && this.grounded) { this.dir.applyAxisAngle(this.ground, a); this.vel.applyAxisAngle(this.ground, a); this.flat.applyAxisAngle(UP, a); } this.placeRig(); }
   get deckY() { return this.eyeY - TUNE.eye + TUNE.deck; }
+  // rolling along by itself, or walking when you are off the board
+  cruise(k, dt) { if (this.off) { const F = this.foot; if (!this.tumble && F.grounded) { const a = 1 - exp(-dt * 9); F.v.x += (-sin(this.yaw + this.gaze) * 3.4 * k - F.v.x) * a; F.v.z += (-cos(this.yaw + this.gaze) * 3.4 * k - F.v.z) * a; } return; } if (!this.grounded || this.grind || this.speed > 6.8 * k) return; D.copy(this.speed > 0.3 ? this.vel : D.copy(this.dir)).normalize(); this.vel.addScaledVector(D, 6 * k * dt); }
+  get gaze() { D.set(0, 0, -1).applyQuaternion(Q.setFromAxisAngle(UP, -this.yaw).multiply(this.headQ)); return atan2(-D.x, -D.z); }
   // where a palm rests on the deck, in the player's own room space
   deckRoom(f, u, out) { const q = this.flat; D2.set(q.x * f - q.z * u, 0, q.z * f + q.x * u); this.toRoomDir(D2, out); out.x += this.feet.x; out.z += this.feet.z; out.y = this.deckY + 0.02; return out; }
 
@@ -421,7 +424,7 @@ export class Skater {
     if (this.flip) { if (this.flip.u > 0.55) this.endFlip(); else return this.crash(); }
     if (this.body) { if (this.body.u > 0.7) this.endBody(); else return this.crash(); }
     // come down sideways, on an edge, or from the clouds, and you are off
-    if (hit > 9.6) return this.crash('drop', hit, this.ground.clone()); const flat = hypot(this.vel.x, this.vel.z), across = flat > 2.4 && !this.vert && this.ground.y > 0.8 ? abs(this.vel.x * this.dir.x + this.vel.z * this.dir.z) / flat / max(0.3, hypot(this.dir.x, this.dir.z)) : 1; if (across < 0.36 && air > 0.3) return this.crash('sideways', hit);
+    if (hit > 9.6) return this.crash('drop', hit, this.ground.clone()); const flat = hypot(this.vel.x, this.vel.z), across = flat > 2.4 && !this.vert && this.ground.y > 0.8 ? abs(this.vel.x * this.dir.x + this.vel.z * this.dir.z) / flat / max(0.3, hypot(this.dir.x, this.dir.z)) : 1; const sure = this.sure; this.sure = false; if (across < 0.36 && air > 0.3 && !sure) return this.crash('sideways', hit);
     const k = this.tilt3, lean = hypot(k.p, k.r); if (!this.autoTurn && lean > 1.05) return this.crash('edge', hit); if (!this.autoTurn && lean > 0.5) { this.slow(this.speed * 0.25); this.wobble = 0.5; this.emit('bump', { power: 0.6 }); }
     const height = this.peakY - max(this.takeoffY, this.pos.y), turns = Math.round(abs(this.spin) / PI);
     if (this.didPop && air > 0.3 && !this.airTricks && !turns) this.trick(this.popName, this.popName === 'Ollie' ? 50 : 80);

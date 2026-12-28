@@ -1,8 +1,8 @@
 // A pretend head and pair of hands for anyone without a headset, and for the demo
 // rider. Keys and taps become wishes; this moves the arms so it all looks alive.
 import { Vector3, Quaternion, Euler } from '../vendor/three.module.min.js';
-import { TUNE } from './skater.js?v=13';
-import { flipFor } from './tricks.js?v=13';
+import { TUNE } from './skater.js?v=14';
+import { flipFor } from './tricks.js?v=14';
 
 const HEAD = 1.5, UP = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
@@ -19,7 +19,7 @@ export class Driver {
     this.m = [0, 1].map(() => ({ on: false, f: 0.36, was: 0.36, v: 0, id: 0, up: false })); this.mouse = false; this.pitch = -0.42; this.turnWant = 0; this.keySteer = 0; this.drag = [0, 0]; this.cool = 0; this.debt = 0; this.debtT = 0; this.owed = this.owedY = 0; this.follow = null;
     this.clear(); if (!skater.fresh) skater.calibrate({ x: 0, y: HEAD, z: 0 }); this.h.forEach((h, i) => this.rest(i, h.pos));
   }
-  clear() { Object.assign(this, { steer: 0, drive: false, brake: false, aim: [0, 0], charge: false, chargeT: 0, crouch: 0, lean: 0, letGo: null, grabName: null, point: null, planting: false, spin: 0, next: 0, gap: 0, one: {}, move: [0, 0], bob: 0, sway: 0 }); for (const h of this.h) { h.stroke = null; h.away = 0; } this.lookTo = [0, 0]; for (const m of this.m) { m.on = false; m.v = 0; } this.turnWant = 0; this.keySteer = 0; this.owed = this.owedY = 0; }
+  clear() { Object.assign(this, { steer: 0, drive: false, brake: false, aim: [0, 0], charge: false, chargeT: 0, crouch: 0, lean: 0, letGo: null, grabName: null, point: null, blade: null, planting: false, spin: 0, next: 0, gap: 0, one: {}, move: [0, 0], bob: 0, sway: 0 }); for (const h of this.h) { h.stroke = null; h.away = 0; } this.lookTo = [0, 0]; for (const m of this.m) { m.on = false; m.v = 0; } this.turnWant = 0; this.keySteer = 0; this.owed = this.owedY = 0; }
   // ---- the mouse is your hands. Hold a button and that hand reaches down; drag the mouse back and it shoves
   hold(i, on) { const m = this.m[i]; m.on = on; m.f = m.was = 0.42; m.v = 0; m.id = ++this.ids; m.up = false; m.leapt = false; this.drag = [0, 0]; this.mouse = true; }
   mouseMove(dx, dy) {
@@ -81,10 +81,10 @@ export class Driver {
         else if (!s.supported && !s.plant && !b && !s.body && this.letGo && !(this.letGo === 'One-hander' && !i)) to(this.letGo, this.letGo === 'Airwalk' ? -h.side : 1);
         else if (low) { s.deckRoom(m.f, h.side * 0.32, R); R.y = s.eyeY - TUNE.eye + (m.up ? 0.2 : 0.035); rate = 60; yaw = -h.side * 0.12; o.push = m.up ? 0 : m.id; o.pull = m.up ? 0 : m.v; }
         if (i && this.point && !s.plant) { // arm out, pointing where it is about to shoot
-          s.toRoomDir(this.point, A); pitch = Math.asin(clamp(A.y, -1, 1)); yaw = Math.atan2(-A.x, -A.z); R.copy(head.p); R.y -= 0.24; R.addScaledVector(A, 0.5); R.x += Math.cos(yaw) * 0.2; R.z -= Math.sin(yaw) * 0.2; rate = 26; flat = 0; }
+          s.toRoomDir(this.point, A); pitch = Math.asin(clamp(A.y, -1, 1)); yaw = Math.atan2(-A.x, -A.z); R.copy(head.p); R.y -= 0.24; R.addScaledVector(A, 0.5); R.x += Math.cos(yaw) * 0.2; R.z -= Math.sin(yaw) * 0.2; rate = 26; flat = 0; const c = this.blade; if (c) { R.addScaledVector(A, -0.12); if (c.swing != null) { const u = ease(c.swing / 0.26), k = c.way * (0.34 - 0.68 * u); R.x += Math.cos(yaw) * (k - 0.12); R.z -= Math.sin(yaw) * (k - 0.12); R.y += 0.2 - 0.3 * u; R.addScaledVector(A, 0.2 * Math.sin(u * Math.PI)); rate = 60; } } }
         if (h.live) { h.live = false; } h.pos.lerp(R, k(rate));
       }
-      o.p.copy(h.pos); h.yaw += (yaw - h.yaw) * k(14); h.pitch = (h.pitch || 0) + (pitch - (h.pitch || 0)) * k(14); h.roll = (h.roll || 0) + ((flat ? 0 : h.side * -0.5) - (h.roll || 0)) * k(14);
+      o.p.copy(h.pos); h.yaw += (yaw - h.yaw) * k(14); h.pitch = (h.pitch || 0) + (pitch - (h.pitch || 0)) * k(14); h.roll = (h.roll || 0) + ((i && this.point && !s.plant && !h.stroke ? -1.3 : flat ? 0 : h.side * -0.5) - (h.roll || 0)) * k(14); s.hands[i].armed = !!(i && this.point && this.fist);
       E.set(h.pitch, h.yaw, h.roll, 'YXZ'); o.q.setFromEuler(E).multiply(Q.setFromAxisAngle(Z, h.side * Math.PI / 2));
     });
     return this.input;

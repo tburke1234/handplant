@@ -1,22 +1,24 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=13';
-import { INK } from './geo.js?v=13';
-import { Skater } from './skater.js?v=13';
-import { Driver } from './driver.js?v=13';
-import { Avatar } from './avatar.js?v=13';
-import { Hud } from './hud.js?v=13';
-import { Post } from './post.js?v=13';
-import { Sound } from './audio.js?v=13';
-import { Demo } from './demo.js?v=13';
-import { Burn } from './burn.js?v=13';
-import { Modes, GAMES } from './modes.js?v=13';
-import { PIECES } from './build.js?v=13';
-import { Stage } from './stage.js?v=13';
-import { sdf } from './park.js?v=13';
-import { SELF } from './avatar.js?v=13';
-import { SPAWN } from './park.js?v=13';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=13';
+import { buildScene } from './scene.js?v=14';
+import { INK } from './geo.js?v=14';
+import { Skater } from './skater.js?v=14';
+import { Driver } from './driver.js?v=14';
+import { Avatar } from './avatar.js?v=14';
+import { Hud } from './hud.js?v=14';
+import { Post } from './post.js?v=14';
+import { Sound } from './audio.js?v=14';
+import { Demo } from './demo.js?v=14';
+import { Burn } from './burn.js?v=14';
+import { Modes, GAMES } from './modes.js?v=14';
+import { PIECES } from './build.js?v=14';
+import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=14';
+import { BLADE } from './weapons.js?v=14';
+import { Stage } from './stage.js?v=14';
+import { sdf } from './park.js?v=14';
+import { SELF } from './avatar.js?v=14';
+import { SPAWN } from './park.js?v=14';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=14';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -29,7 +31,7 @@ const scene = new THREE.Scene(), post = new Post(renderer); post.on = !headset &
 const [park, avatar] = await Promise.all([buildScene(scene, renderer, { shadow: headset ? 512 : coarse ? 768 : 1024, lite: headset }), Avatar.load(scene)]);
 const rig = new THREE.Group(), eye = new THREE.PerspectiveCamera(82, 1, 0.04, 700), cam = new THREE.PerspectiveCamera(54, 1, 0.05, 700); rig.add(eye); scene.add(rig); Avatar.seeAll(cam);
 const skater = new Skater(), driver = new Driver(skater), hud = new Hud(scene, park.board), ducks = park.ducks(skater.ducks.length), demo = new Demo(skater, driver);
-hud.float.position.z = -2.2; const talk = new THREE.Group(); talk.add(hud.float); rig.add(talk);
+hud.float.position.set(0, -0.16, -2.2); const talk = new THREE.Group(); talk.add(hud.float); rig.add(talk);
 
 // a gentle tunnel that closes in at speed, for comfort in the headset
 const vignette = new THREE.Mesh(new THREE.RingGeometry(0.1, 1.6, 48), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 p;uniform float k;void main(){float r=length(p);gl_FragColor=vec4(.05,.04,.10,smoothstep(.36-.1*k,.54-.1*k,r)*k);}' }));
@@ -48,20 +50,24 @@ function build(kind) {
   if (modes.game !== 'sandbox') return; const b = modes.builder; let did = '', where = ''; if (kind === 'undo') did = { one: 'Taken away', back: 'All back again' }[b.undo()] || 'Nothing to undo'; else if (kind === 'clear') did = b.clear() ? 'All cleared' : 'Nothing to clear'; else { const r = b.ahead(kind, skater); if (r.piece) { stage.event({ type: 'built', piece: r.piece }, modes); did = PIECES[kind].name; where = r.down ? `${r.down} m down the hill` : r.side ? `Ahead, to your ${r.side > 0 ? 'right' : 'left'}` : 'Straight ahead'; } else { say('No room', r.why, '#f0553a'); hush = 1; sound?.event({ type: 'hurt', power: 0.2 }); return; } }
   store.set('build', JSON.stringify(b.save())); say(did, where); hush = 1; sound?.event({ type: 'gate', power: 0.5 }); if (mode === 'xr') for (const s of [-1, 1]) buzz(s, 0.5, 60);
 }
-BUILD.forEach(([id, k], i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pill'; b.dataset.b = id; b.innerHTML = `<i>${(i + 1) % 6}</i>${k.name}`; b.addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'play') build(id); }); $('build').append(b); });
-async function begin(id) { firing = false; await stage.place(id, park); if (/^(tag|blast|race|snow)$/.test(id)) await stage.ready(modes.count); if (mode === 'menu') return; armed = 0; modes.start(id); document.body.dataset.game = modes.game; if (id === 'free') { skater.score = 0; if (step > 5) step = 9; } }
-// shooting: from the hand, to wherever you are looking or pointing, with a little help
-function shoot(from, dir, help) {
-  let best = null, near = help; for (const r of modes.riders) if (r !== modes.you && !r.down) { tmp.copy(r.s.pos).lerp(r.s.headW, 0.6); const d = tmp.distanceTo(from); tmp.addScaledVector(r.s.vel, d / 26).sub(from).normalize(); const a = Math.acos(clamp(tmp.dot(dir), -1, 1)); if (a < near) { near = a; best = tmp.clone(); } } if (best) dir.copy(best);
-  if (modes.fire(modes.you, from, dir)) { kick = Math.max(kick, 0.25); for (const g of stage.cast[0].guns || []) if (g) g.kick = 1; return true; } return false;
-}
-function gunHand(dt) {
-  if (modes.game !== 'blast') { driver.point = null; return; } aimT = firing ? 0.9 : aimT - dt; const y = modes.you; if (aimT <= 0 || y.down) { driver.point = null; y.aim = null; return; }
+const TOOLS = { blast: Object.entries(ARMS), sandbox: BUILD }, KEYS = { undo: '5', clear: '0' }, toolKey = (id, i) => KEYS[id] || String(i + 1);
+function use(id) { if (ARMS[id]) arm(id); else build(id); }
+function arm(id) { const y = modes.you; if (!y.weapon || y.weapon === id && mode !== 'xr') return; modes.gear(y, id); store.set('weapon', id); say(ARMS[id].name, ARMS[id].brief); hush = 1; sound?.event({ type: 'swing', power: 0.5 }); armed = 0; tools(); }
+function tools() { const L = TOOLS[modes.game] || [], box = $('build'); box.replaceChildren(...L.map(([id, k], i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pill'; b.dataset.b = id; b.innerHTML = `<i>${toolKey(id, i)}</i>${k.name}`; if (id === modes.you.weapon) b.classList.add('on'); b.addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'play') use(id); }); return b; })); const w = ARMS[modes.you.weapon]; $('shootb').textContent = w ? w.act : 'Shoot'; }
+async function begin(id) { firing = false; await stage.place(id, park); if (/^(tag|blast|race|snow)$/.test(id)) await stage.ready(modes.count); if (mode === 'menu') return; armed = 0; if (id === 'blast') modes.you.weapon = store.get('weapon') || 'gun'; modes.start(id); document.body.dataset.game = modes.game; tools(); slowT2 = 1.6; if (id === 'free') { skater.score = 0; if (step > 5) step = 9; } }
+// your weapon on a screen: it goes to whatever is in the middle of the picture, with a little help
+let letGo = false, slowT2 = 1.6, slow = 1;
+function screenArm(dt) {
+  const y = modes.you, kind = y.weapon; modes.lock = null; if (!kind || y.down || skater.tumble > 0) { driver.point = driver.blade = null; y.aim = null; y.draw = 0; return; }
   look2.set(0, 0, -1).applyQuaternion(eye.quaternion).applyAxisAngle(UP, skater.yaw); (driver.point ||= new THREE.Vector3()).copy(look2); eye.getWorldPosition(tmp2); let t = 0.5; for (let i = 0; i < 60 && t < 45; i++) { const d = sdf(tmp2.x + look2.x * t, tmp2.y + look2.y * t, tmp2.z + look2.z * t); if (d < 0.03) break; t += Math.max(d, 0.05); }
-  modes.muzzle(y, tmp3); (y.aim ||= new THREE.Vector3()).copy(tmp2).addScaledVector(look2, Math.max(t, 3)).sub(tmp3).normalize(); if (firing && skater.hands[1].show.distanceTo(skater.headW) < 0.95) shoot(tmp3.clone(), y.aim.clone(), coarse ? 0.16 : 0.055);
+  modes.muzzle(y, tmp3); const pw = kind === 'bow' ? Math.max(y.draw, 0.35) : 1, aim = y.aim ||= new THREE.Vector3(), q = modes.pick(y, tmp2, look2, kind === 'sword' ? 0.7 : coarse ? 0.19 : 0.075), far = q ? q.s.pos.distanceTo(skater.pos) : 99; if (q && (kind !== 'sword' || far < 6)) modes.lock = q; tmp.copy(tmp2).addScaledVector(look2, Math.max(t, 3));
+  if (kind === 'sword') aim.copy(look2); else if (q) modes.lead(y, q, tmp3, aim, pw); else modes.loft(y, tmp3, tmp, aim, pw); driver.blade = kind === 'sword' ? y : null; driver.fist = true; if (skater.hands[1].show.distanceTo(skater.headW) > 0.95) return;      // the arm is still on its way up
+  if (kind === 'gun') { if (firing && modes.fire(y, tmp3.clone(), aim.clone())) kick = Math.max(kick, 0.25); }
+  else if (kind === 'bow') { if (firing || letGo) { if (y.cool <= 0) y.draw = Math.min(1, y.draw + dt / DRAW); if (!firing && y.draw > 0.34) { letGo = false; if (modes.fire(y, tmp3.clone(), aim.clone(), y.draw)) kick = Math.max(kick, 0.2); } } else y.draw = 0; }
+  else if (firing && modes.swing(y, q && far < 6 ? tmp.copy(q.s.headW).sub(skater.headW).normalize() : look2)) { kick = Math.max(kick, 0.15); if (q && far > 1.7 && far < 6) modes.leap(y, look2); }
 }
 function heard(o) {
-  if (o.type === 'record') return store.set('records', JSON.stringify(modes.records)); if (o.type === 'say') { if (o.quiet && hud.fade > 0.5) return; say(o.big, o.small, o.tone || undefined); hush = 1.3; } else if (o.type === 'noise') { sound?.event({ type: o.name, power: o.power }); if (mode === 'xr' && /tag|hurt|gate|bump/.test(o.name)) for (const s of [-1, 1]) buzz(s, o.name === 'gate' ? 0.4 : 0.9, 90); if (o.name === 'hurt') kick = 1; } else if (o.type === 'far') sound?.event(o.e); else stage.event(o, modes);
+  if (o.type === 'record') return store.set('records', JSON.stringify(modes.records)); if (o.type === 'say') { if (o.quiet && hud.fade > 0.5) return; say(o.big, o.small, o.tone || undefined); hush = 1.3; } else if (o.type === 'noise') { sound?.event({ type: o.name, power: o.power }); if (mode === 'xr' && /tag|hurt|gate|bump|hit|clang/.test(o.name)) for (const s of [-1, 1]) buzz(s, o.name === 'gate' ? 0.4 : o.name === 'hit' ? 0.6 : 0.9, o.name === 'hit' ? 45 : 90); if (o.name === 'hurt') kick = 1; } else if (o.type === 'far') sound?.event(o.e); else stage.event(o, modes);
 }
 
 let hush = 0; const UP = new THREE.Vector3(0, 1, 0), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), look2 = new THREE.Vector3(), tmp = new THREE.Vector3(), look = new THREE.Vector3(), headFwd = new THREE.Vector3();
@@ -81,9 +87,9 @@ const LESSON = {
   touch: ['Push the left stick up to go', 'Hold Jump, then let go', 'In the air, swipe on Jump to flip the board', 'Steer with the left stick. Drag anywhere to look', 'Tap Get off to run and climb', 'Tap Menu to play the other games'],
 };
 let step = 0, pushes = 0, turnT = 0;
-const SHOOT = { xr: 'Point a hand and pull the trigger to shoot', keys: 'Right mouse button shoots. Push with the left', touch: 'Tap Shoot to fire where you look' };
+const SHOOT = { gun: { xr: 'Point a hand and hold the trigger.\nX swaps weapon', keys: 'Hold the right mouse button to shoot. 1, 2 and 3 swap weapon', touch: 'Hold Shoot to fire where you look' }, bow: { xr: 'Hold a trigger, pull that hand back\nand let go. X swaps weapon', keys: 'Hold the right mouse button to draw, then let go', touch: 'Hold Draw, then let go' }, sword: { xr: 'Swing it at them. The trigger\nleaps at them. X swaps weapon', keys: 'Right mouse button swings, and leaps if they are close', touch: 'Tap Swing. It leaps if they are close' } };
 const RIDE = { xr: 'Push the snow with a hand to go.\nTip or twist the board to turn', keys: 'Hold a mouse button and swing back to push. Look where you want to go', touch: 'Left stick: up to push, sideways to turn' }, MAKE = { xr: 'Click the left stick to build.\nClick the right stick to go back up', keys: 'Press 1 to 4 to build ahead of you. R takes you back up', touch: 'Tap a button up there to build ahead of you' };
-const lesson = () => mode === 'menu' ? '' : modes.on ? modes.game === 'blast' && armed < 3 ? SHOOT[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'sandbox' && !modes.builder.list.length ? MAKE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'snow' && modes.you.far < 30 && !modes.you.done ? RIDE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? mode === 'xr' ? 'Press B or Y to call your board' : coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
+const lesson = () => mode === 'menu' ? '' : modes.on ? modes.you.weapon && armed < 3 ? SHOOT[modes.you.weapon][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'sandbox' && !modes.builder.list.length ? MAKE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'snow' && modes.you.far < 30 && !modes.you.done ? RIDE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? mode === 'xr' ? 'Press B or Y to call your board' : coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
 function learn(e, dt) {
   if (modes.on) return; if (step === 5 && (turnT += dt) > 12) step = 6;
   if (step === 0 && skater.hands.some(h => h.pushing > 0.14)) { pushes += dt * 3; if (pushes > 1) step = 1; }
@@ -109,7 +115,7 @@ function handle(events) {
 function freshDucks() { for (const k of skater.ducks) { k.hit = 0; k.pos.copy(k.home); } skater.duckCount = 0; startT = performance.now(); }
 
 // ---------------------------------------------------------------- headset
-const xr = { head: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, wish: { aim: [0, 0] }, hands: [-1, 1].map(() => ({ p: new THREE.Vector3(), q: new THREE.Quaternion(), trigger: false, grip: false, stick: [0, 0], valid: false, pad: null })), settle: 0, gun: [null, null], list: null, turnArmed: true, flipArmed: true, tall: 0, btn: {} };
+const xr = { head: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, wish: { aim: [0, 0] }, hands: [-1, 1].map(() => ({ p: new THREE.Vector3(), q: new THREE.Quaternion(), trigger: false, grip: false, stick: [0, 0], valid: false, pad: null })), settle: 0, arm: [0, 1].map(() => ({ dir: new THREE.Vector3(0, 0, -1), q: null, beam: null, arc: null, tip: null })), string: 1, pulling: false, list: null, turnArmed: true, flipArmed: true, tall: 0, btn: {} };
 const palmTurn = [-1, 1].map(s => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), s * Math.PI / 2));
 const buzz = (side, k, ms) => { const p = xr.hands[side < 0 ? 0 : 1].pad, a = p?.hapticActuators?.[0] || p?.vibrationActuator; try { a?.pulse ? a.pulse(Math.min(1, k), ms) : a?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: k }); } catch { /* no rumble */ } };
 const GAME_IDS = Object.keys(GAMES), BUILD_LIST = [...BUILD.map(b => b[1]), { name: 'Other games', brief: 'Leave the sandbox' }], BUILD_IDS = [...BUILD.map(b => b[0]), 'games'];
@@ -120,7 +126,7 @@ function readHeadset(frame, dt) {
   for (const src of frame.session.inputSources) {
     const i = src.handedness === 'left' ? 0 : src.handedness === 'right' ? 1 : -1; if (i < 0) continue; const h = xr.hands[i];
     let pose = null; if (src.hand) { const j = src.hand.get('middle-finger-metacarpal') || src.hand.get('wrist'); pose = j && frame.getJointPose?.(j, space); } else if (src.gripSpace) pose = frame.getPose(src.gripSpace, space);
-    if (!pose) continue; const p = pose.transform.position, q = pose.transform.orientation; h.p.set(p.x, p.y, p.z); h.q.set(q.x, q.y, q.z, q.w); h.valid = true; h.pad = src.gamepad; const ray = src.targetRaySpace && frame.getPose(src.targetRaySpace, space); h.ray ||= new THREE.Vector3(); if (ray) { const o = ray.transform.orientation; h.ray.set(0, 0, -1).applyQuaternion(Q1.set(o.x, o.y, o.z, o.w)); } else h.ray.set(0, 0, -1).applyQuaternion(h.q);
+    if (!pose) continue; const p = pose.transform.position, q = pose.transform.orientation; h.p.set(p.x, p.y, p.z); h.q.set(q.x, q.y, q.z, q.w); h.valid = true; h.pad = src.gamepad; const ray = src.targetRaySpace && frame.getPose(src.targetRaySpace, space); (h.rayQ ||= new THREE.Quaternion()).copy(h.q); if (ray) { const o = ray.transform.orientation; h.rayQ.set(o.x, o.y, o.z, o.w); }
     if (src.hand) { // bare hands: pinch = trigger, curled fingers = grip
       h.q.multiply(palmTurn[i]); const at = n => { const j = src.hand.get(n), r = j && frame.getJointPose(j, space); return r?.transform.position; }, d = (a, b) => a && b ? Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) : 1;
       h.trigger = h.pull = d(at('thumb-tip'), at('index-finger-tip')) < 0.022; h.grip = d(at('ring-finger-tip'), at('wrist')) < 0.09; h.stick = [0, 0]; h.low = h.high = h.click = false;
@@ -128,21 +134,50 @@ function readHeadset(frame, dt) {
   }
   const press = (k, on) => { const was = xr.btn[k]; xr.btn[k] = on; return on && !was; }, [L, R] = xr.hands;
   xr.settle += dt; if (xr.settle > 0.4 && !xr.ready) { xr.ready = true; stand(true); begin(pick); }
-  const board = press('high', L.high || R.high); let jump = press('low', L.low || R.low); if (press('click', R.click)) { if (modes.on) modes.respawn(); else { skater.reset(); stand(true); } }
+  const board = press('high', L.high || R.high); const swap = press('swap', L.low && !!modes.you.weapon && xr.list == null); let jump = press('low', R.low || L.low && !modes.you.weapon); if (swap) arm(KINDS[(KINDS.indexOf(modes.you.weapon) + 1) % 3]); if (press('click', R.click)) { if (modes.on) modes.respawn(); else { skater.reset(); stand(true); } }
   // click the left stick for the list of games
   const pull = press('pull', L.trigger || R.trigger); if (press('list', L.click)) { if (xr.list == null) { xr.building = modes.game === 'sandbox'; xr.list = xr.building ? xr.piece || 0 : GAME_IDS.indexOf(modes.game); } else xr.list = null; if (step === 5) step = 6; } const ids = xr.building ? BUILD_IDS : GAME_IDS;
-  if (xr.list != null) { const y = Math.abs(L.stick[1]) > Math.abs(R.stick[1]) ? L.stick[1] : R.stick[1]; if (Math.abs(y) < 0.35) xr.listArmed = true; else if (Math.abs(y) > 0.6 && xr.listArmed) { xr.listArmed = false; xr.list = (xr.list + Math.sign(y) + ids.length) % ids.length; buzz(-1, 0.3, 25); } if ((jump || pull) && xr.building) { const id = ids[xr.list]; L.spent = R.spent = true; if (id === 'games') { xr.building = false; xr.list = GAME_IDS.indexOf(modes.game); } else { xr.piece = xr.list; xr.list = null; build(id); } } else if (jump || pull) { const id = ids[xr.list]; choose(id); if (id === 'free' && !modes.on) { /* already skating */ } else { if (id === 'free') { modes.stop(); skater.reset(); stand(true); } begin(id); } xr.list = null; L.spent = R.spent = true; } jump = false; L.stick = R.stick = [0, 0]; L.trigger = R.trigger = false; }
+  aimHands(dt);
+  if (xr.list != null) { // point at a line, or move with a stick
+    xr.arm[0].beam = xr.arm[1].beam = null; if (L.pull) xr.point = 0; if (R.pull) xr.point = 1; const first = xr.point ?? 1; for (const i of [first, 1 - first]) { const w = xr.arm[i], h = xr.hands[i]; if (!h.valid || !w.q) continue; skater.toWorld(h.p, tmp3); const at = stage.touch(tmp3, w.dir); if (!at) continue; w.beam = { from: tmp3.clone(), to: at.p, hot: at.i != null, line: true }; if (at.i != null && at.i !== w.row) { w.row = at.i; if (at.i !== xr.list) { xr.list = at.i; buzz(h === L ? -1 : 1, 0.25, 18); } } break; }      // one hand points at a time
+    const y = Math.abs(L.stick[1]) > Math.abs(R.stick[1]) ? L.stick[1] : R.stick[1]; if (Math.abs(y) < 0.35) xr.listArmed = true; else if (Math.abs(y) > 0.6 && xr.listArmed) { xr.listArmed = false; xr.list = (xr.list + Math.sign(y) + ids.length) % ids.length; buzz(-1, 0.3, 25); } if ((jump || pull) && xr.building) { const id = ids[xr.list]; L.spent = R.spent = true; if (id === 'games') { xr.building = false; xr.list = GAME_IDS.indexOf(modes.game); } else { xr.piece = xr.list; xr.list = null; build(id); } } else if (jump || pull) { const id = ids[xr.list]; choose(id); if (id === 'free' && !modes.on) { /* already skating */ } else { if (id === 'free') { modes.stop(); skater.reset(); stand(true); } begin(id); } xr.list = null; L.spent = R.spent = true; } jump = false; L.stick = R.stick = [0, 0]; L.trigger = R.trigger = false; }
   for (const h of xr.hands) if (h.spent) { if (h.pull) h.trigger = false; else h.spent = false; }      // the pull that picked a game does not also grab
-  // blasters: each trigger fires from its own wrist
-  if (modes.game === 'blast') xr.hands.forEach((h, i) => { xr.gun[i] ||= new THREE.Vector3(); skater.toWorldDir(h.ray || headFwd, xr.gun[i]); if (h.trigger && h.valid && xr.list == null) { const s = skater.hands[i]; if (shoot(tmp3.copy(s.show).addScaledVector(xr.gun[i], 0.16).addScaledVector(UP, 0.06).clone(), xr.gun[i].clone(), 0.09)) { armed++; buzz(s.side, 0.7, 50); } } h.trigger = false; });
+  if (xr.list == null) headsetArms(dt); else if (modes.you.weapon) for (const h of xr.hands) h.trigger = false;
   // put the headset on late, or sat down? take the new height once it has held still
   xr.tall = Math.abs(xr.head.p.y - skater.eyeY) > 0.32 ? xr.tall + dt : 0; if (xr.tall > 2.5) { xr.tall = 0; stand(false); }
   // left stick: steer and manual on the ground, flips in the air. Right stick: turn your view
-  const w = xr.wish, [lx, ly] = L.stick, big = Math.hypot(lx, ly); w.flip = null; w.board = board; w.pop = jump && skater.supported ? 0.8 : 0; w.steer = skater.supported ? lx : 0; w.aim = [0, skater.supported && Math.abs(ly) > 0.5 ? -ly : 0];
+  const w = xr.wish, [lx, ly] = L.stick, big = Math.hypot(lx, ly); w.flip = null; w.board = board; w.pop = jump && skater.supported ? 0.8 : 0; w.steer = skater.supported ? lx : 0; w.aim = [0, skater.supported && ly > 0.5 ? -ly : 0];
+  { const g = clamp((-ly - 0.25) / 0.6, 0, 1); if (g && Math.abs(lx) < 0.92) skater.cruise(g, dt); }      // left stick up rolls you along, so your hands are free
   if (skater.supported) xr.flipArmed = big < 0.4; else if (big < 0.35) xr.flipArmed = true; else if (big > 0.75 && xr.flipArmed) { xr.flipArmed = false; w.flip = flipFor(lx, -ly); }
   const x = R.stick[0], q = clamp((Math.abs(x) - 0.18) / 0.82, 0, 1), goal = -Math.sign(x) * q * q * 2.3; xr.turnV = damp(xr.turnV || 0, goal, goal ? 9 : 14, dt); if (Math.abs(xr.turnV) > 0.01) skater.turn(xr.turnV * dt);
   return xr;
 }
+// where each hand points, steadied: it holds still when you do and keeps up when you move
+function aimHands(dt) { Q2.setFromAxisAngle(UP, skater.yaw); xr.hands.forEach((h, i) => { const w = xr.arm[i]; if (!h.valid) { w.q = null; return; } Q3.copy(Q2).multiply(h.rayQ || h.q); if (!w.q) w.q = Q3.clone(); w.q.slerp(Q3, 1 - Math.exp(-dt * (7 + w.q.angleTo(Q3) * 260))); w.dir.set(0, 0, -1).applyQuaternion(w.q); }); }
+const march = (from, dir, most, out) => { let t = 0.1; for (let i = 0; i < 36 && t < most; i++) { out.copy(from).addScaledVector(dir, t); const d = sdf(out.x, out.y, out.z); if (d < 0.02) break; t += Math.max(d, 0.05); } return out.copy(from).addScaledVector(dir, Math.min(t, most)); };
+// your real hands hold real weapons
+function headsetArms(dt) {
+  const y = modes.you, kind = y.weapon, ready = !!kind && !y.down && !(skater.tumble > 0), [L, R] = xr.hands; modes.lock = null; for (const i of [0, 1]) { const w = xr.arm[i], h = xr.hands[i]; w.kind = ready && h.valid && !skater.hands[i].on ? kind : null; w.beam = w.arc = null; w.draw = 0; w.nocked = false; skater.hands[i].armed = !!w.kind; if (kind === 'sword' && h.valid) w.q = (w.q || new THREE.Quaternion()).setFromAxisAngle(UP, skater.yaw).multiply(h.q); }
+  if (!kind) return; const pulls = xr.hands.map((h, i) => press2(i, h.trigger)); look2.set(0, 0, -1).applyQuaternion(xr.head.q).applyAxisAngle(UP, skater.yaw);
+  if (ready && kind === 'gun') xr.hands.forEach((h, i) => {
+    if (!h.valid) return; const w = xr.arm[i], s = skater.hands[i], onBoard = !w.kind; if (onBoard && !h.trigger) return; const dir = onBoard ? look2 : w.dir, from = tmp3.copy(s.show).addScaledVector(dir, 0.24).addScaledVector(UP, onBoard ? 0.25 : 0.055), q = modes.pick(y, from, dir, 0.13); if (q) modes.lock = q;      // hands busy on the board? then it goes where you look
+    if (!onBoard) w.beam = { from: from.clone(), to: q ? tmp.copy(q.s.pos).lerp(q.s.headW, 0.6).clone() : march(from, dir, 40, tmp).clone(), hot: !!q, line: true };
+    if (h.trigger) { if (q) modes.lead(y, q, from, tmp); else tmp.copy(dir); if (modes.fire(y, from.clone(), tmp.clone())) { armed++; buzz(s.side, 0.7, 45); const g = stage.arms.sets[i]; if (g) g.kick = 1; } }
+  });
+  else if (ready && kind === 'bow') {
+    for (const i of [0, 1]) if (pulls[i] === 1 && !xr.pulling && xr.hands[i].valid) { xr.pulling = true; xr.string = i; xr.drawn = 0; xr.tick = 0; } const j = xr.string, S = xr.hands[j], H = xr.hands[1 - j], w = xr.arm[1 - j], hold = skater.hands[1 - j]; xr.arm[j].kind = null; skater.hands[j].armed = xr.pulling; if (!S.valid || !H.valid) { xr.pulling = false; return; }
+    if (xr.pulling) { const far = clamp((S.p.distanceTo(H.p) - 0.17) / 0.4, 0, 1); xr.drawn = Math.min(far, xr.drawn + dt * 4.5); y.draw = xr.drawn; if (Math.abs(far - xr.tick) > 0.12) { xr.tick = far; buzz(skater.hands[j].side, 0.12 + far * 0.25, 14); }
+      if (S.p.distanceTo(H.p) > 0.12) { tmp.subVectors(H.p, S.p).normalize().applyAxisAngle(UP, skater.yaw); const u = clamp(xr.drawn * 3, 0, 1); w.dir.lerp(tmp, u).normalize(); tmp2.set(0, 1, 0).applyQuaternion(w.q); if (Math.abs(tmp2.dot(w.dir)) > 0.95) tmp2.copy(UP); w.q.setFromRotationMatrix(M4.lookAt(ORIGIN, w.dir, tmp2)); } }      // aimed along both hands, like a real one
+    const from = tmp3.copy(hold.show).addScaledVector(w.dir, 0.1), pw = Math.max(0.3, y.draw), q = xr.pulling ? modes.pick(y, from, w.dir, 0.15) : null; if (q) { modes.lock = q; modes.lead(y, q, from, look, pw); } else look.copy(w.dir); w.kind = hold.on && !xr.pulling ? null : 'bow'; w.draw = y.draw; w.nocked = true; if (xr.pulling && y.draw > 0.15) w.arc = { from: from.clone(), dir: look.clone(), v: paceOf('bow', pw), fall: ARMS.bow.fall };
+    if (xr.pulling && !S.trigger) { xr.pulling = false; if (y.draw > 0.22 && modes.fire(y, from.clone(), look.clone(), y.draw)) { armed++; buzz(-1, 0.9, 55); buzz(1, 0.9, 55); } y.draw = 0; }
+  } else if (ready) xr.hands.forEach((h, i) => {
+    const w = xr.arm[i], s = skater.hands[i]; if (!h.valid) { w.tip = null; return; } tmp.set(0, 0, -BLADE).applyQuaternion(h.q).add(h.p); const v = w.tip ? tmp2.subVectors(tmp, w.tip).length() / Math.max(dt, 0.004) : 0; (w.tip ||= new THREE.Vector3()).copy(tmp); (w.a0 ||= new THREE.Vector3()).copy(w.a1 ||= s.show.clone()); (w.b0 ||= new THREE.Vector3()).copy(w.b1 ||= s.show.clone()); w.a1.copy(s.show); w.b1.set(0, 0, -BLADE - 0.3).applyQuaternion(w.q).add(s.show); w.v = v > 40 ? 0 : damp(w.v || 0, v, 30, dt); w.fast = w.kind ? clamp((w.v - 1.6) / 4, 0, 1) : 0;
+    if (w.kind && w.v > 1.8) { y.guard = Math.max(y.guard, 0.08); if (w.v > 4 && !(w.whoosh > 0)) { w.whoosh = 0.28; armed += 0.5; sound?.event({ type: 'swing', power: clamp(w.v / 12, 0.3, 0.9) }); } tmp2.applyAxisAngle(UP, skater.yaw); tmp2.lengthSq() > 1e-6 ? tmp2.normalize() : tmp2.copy(look2); const n = Math.min(6, Math.ceil(v * dt / 0.22)) || 1; if (modes.armed) for (let k = 1; k <= n; k++) if (modes.slice(y, tmp.lerpVectors(w.a0, w.a1, k / n), look.lerpVectors(w.b0, w.b1, k / n), tmp2)) { buzz(s.side, 1, 90); break; } } w.whoosh = (w.whoosh || 0) - dt;
+    const q = modes.pick(y, skater.headW, look2, 0.6); if (q && q.s.pos.distanceTo(skater.pos) < 7) modes.lock = q; if (pulls[i] === 1 && modes.leap(y, look2)) { armed++; buzz(s.side, 0.6, 60); }
+  });
+  for (const h of xr.hands) h.trigger = false;
+}
+const press2 = (i, on) => { const was = xr.btn['t' + i]; xr.btn['t' + i] = on; return on && !was ? 1 : on ? 2 : 0; }, Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), M4 = new THREE.Matrix4(), ORIGIN = new THREE.Vector3();
 function stand(face, yaw = SPAWN.yaw) { skater.calibrate(xr.head.p); if (face) { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(xr.head.q); skater.roomYaw = Math.atan2(-f.x, -f.z); skater.yaw = yaw - skater.roomYaw; } skater.placeRig(); }
 async function enterVR() {
   wake(); $('vr').disabled = true;
@@ -165,9 +200,9 @@ const pickGrab = ([x, y]) => { if (x || y) return GRAB_ROSE[octant(x, y)]; muteN
 const act = {
   pop: on => { if (skater.off) { if (on) driver.one.hop = true; return; } if (on) { driver.charge = true; act.t = performance.now(); } else if (driver.charge) { driver.charge = false; driver.pop(0.3 + (performance.now() - act.t) / 420); } },
   grab: (on, d = dirNow()) => driver.grab(on ? pickGrab(d) : null), loose: (on, d = dirNow()) => { driver.letGo = on ? pickLoose(d) : null; }, hang: on => driver.hang(on), body: (on, d = dirNow()) => { if (on) driver.body(d[1] > 0 ? -1 : 1); },
-  reset: on => { if (on) { driver.clear(); if (modes.on) modes.respawn(); else skater.reset(); camFresh = true; } }, shoot: on => { firing = on && modes.game === 'blast'; if (on) armed++; }, off: on => { if (on) driver.one.board = true; },
+  reset: on => { if (on) { driver.clear(); if (modes.on) modes.respawn(); else skater.reset(); camFresh = true; } }, shoot: on => { const was = firing; firing = on && !!modes.you.weapon; if (was && !on && modes.you.weapon === 'bow') letGo = modes.you.draw > 0 || letGo; if (on) armed++; }, off: on => { if (on) driver.one.board = true; },
 };
-const KEY = { Space: act.pop, KeyE: act.grab, KeyQ: act.loose, KeyF: act.hang, KeyG: act.body, KeyR: act.reset, KeyB: act.off, KeyC: act.off, KeyX: act.shoot, KeyM: on => on && mute(), KeyT: on => on && openBook($('book').hidden), ...Object.fromEntries(BUILD.map(([id], i) => ['Digit' + (i + 1) % 6, on => on && build(id)])), Escape: on => on && ($('book').hidden ? setMode('menu') : openBook(false)) }, HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const KEY = { Space: act.pop, KeyE: act.grab, KeyQ: act.loose, KeyF: act.hang, KeyG: act.body, KeyR: act.reset, KeyB: act.off, KeyC: act.off, KeyX: act.shoot, KeyM: on => on && mute(), KeyT: on => on && openBook($('book').hidden), ...Object.fromEntries('0123456789'.split('').map(n => ['Digit' + n, on => { const L = TOOLS[modes.game]; if (on && mode === 'play' && L) { const i = L.findIndex(([id], i) => toolKey(id, i) === n); if (i >= 0) use(L[i][0]); } }])), Escape: on => on && ($('book').hidden ? setMode('menu') : openBook(false)) }, HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 addEventListener('keydown', e => {
   if (mode !== 'play') { if (e.code === 'Escape') openBook(false); return; } if (e.metaKey || e.ctrlKey || !(KEY[e.code] || HELD.has(e.code))) return; e.preventDefault(); if (e.repeat || keys.has(e.code)) return; keys.add(e.code); KEY[e.code]?.(true);
   if (e.code.startsWith('Arrow') && !skater.supported) { flick ??= { t: 0.045, d: [0, 0] }; const [i, v] = ARROW[e.code]; flick.d[i] = v; }       // wait a blink for a second arrow: diagonals are their own tricks
@@ -176,10 +211,11 @@ addEventListener('keydown', e => {
 const view = $('view'), locked = () => document.pointerLockElement === view, lock = () => { try { view.requestPointerLock?.()?.catch?.(() => {}); } catch { /* not allowed here: dragging still works */ } };
 view.addEventListener('pointerdown', e => {
   if (mode !== 'play') return; e.preventDefault(); if (e.pointerType !== 'mouse') { drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; return; }
-  if (!locked()) lock(); if (e.button === 0) driver.hold(0, true); if (e.button === 2) modes.game === 'blast' ? act.shoot(true) : driver.hold(1, true);
+  if (!locked()) lock(); if (e.button === 0) driver.hold(0, true); if (e.button === 2) modes.you.weapon ? act.shoot(true) : driver.hold(1, true);
 });
-addEventListener('mousedown', e => { if (mode === 'play' && locked() && e.buttons === 3) e.button && modes.game === 'blast' ? act.shoot(true) : driver.hold(e.button ? 1 : 0, true); });      // the second button of a pair
-addEventListener('mouseup', e => { if (mode === 'play' && !coarse) { if (e.button === 0) driver.hold(0, false); if (e.button === 2) { firing = false; driver.hold(1, false); } } });
+addEventListener('mousedown', e => { if (mode === 'play' && locked() && e.buttons === 3) e.button && modes.you.weapon ? act.shoot(true) : driver.hold(e.button ? 1 : 0, true); });      // the second button of a pair
+addEventListener('mouseup', e => { if (mode === 'play' && !coarse) { if (e.button === 0) driver.hold(0, false); if (e.button === 2) { act.shoot(false); driver.hold(1, false); } } });
+addEventListener('wheel', e => { const w = modes.you.weapon; if (mode === 'play' && w && performance.now() - (act.wheelT || 0) > 180) { act.wheelT = performance.now(); arm(KINDS[(KINDS.indexOf(w) + (e.deltaY > 0 ? 1 : 2)) % 3]); } }, { passive: true });
 addEventListener('mousemove', e => { if (mode === 'play' && !coarse && (locked() || e.target === view)) driver.mouseMove(clamp(e.movementX || 0, -300, 300), clamp(e.movementY || 0, -300, 300)); }); addEventListener('contextmenu', e => { if (mode === 'play') e.preventDefault(); });
 document.addEventListener('pointerlockchange', () => { if (!locked()) for (const i of [0, 1]) if (driver.m[i].on) driver.hold(i, false); });
 const drag = { id: null, x: 0, y: 0, yaw: 0 };      // a finger on the picture turns your head
@@ -231,17 +267,19 @@ function pace(ms, dt) { if (mode === 'xr' || still || mode === 'xr' || document.
 
 let clock = 0;
 export function tick(dt, frame) {
+  { // in the headset, aiming in the air slows everything down for a moment
+    const y = modes.you, want = mode === 'xr' && y.weapon && !skater.off && !skater.supported && skater.airT > 0.08 && slowT2 > 0 && (y.draw > 0.2 || xr.hands.some(h => h.pull)); if (want) slowT2 -= dt; else if (skater.supported) slowT2 = 1.6; slow = damp(slow, want ? 0.4 : 1, 12, dt); if (slow < 0.985) dt *= slow; }
   clock += dt;
   if (mode === 'menu') demo.update(dt); else if (mode === 'play') { readKeys(dt); skater.update(dt, driver.update(dt)); } else { const input = readHeadset(frame, dt); if (input) skater.update(dt, input); }
-  if (modes.on && mode !== 'menu') { if (mode === 'play') gunHand(dt); modes.update(dt); for (const o of modes.out.splice(0)) heard(o); } hush -= dt; const events = skater.events.splice(0); handle(events); if (mode !== 'menu') learn(events, dt); if (skater.best > best) { best = skater.best; store.set('best', best); }
+  if (mode === 'play') screenArm(dt); if (modes.on && mode !== 'menu') { modes.update(dt); for (const o of modes.out.splice(0)) heard(o); } hush -= dt; const events = skater.events.splice(0); handle(events); if (mode !== 'menu') learn(events, dt); if (skater.best > best) { best = skater.best; store.set('best', best); }
   avatar.update(skater, dt, park.follow(skater.pos, dt)); burn.snow = modes.snowy; for (const e of events) burn.event(e, skater); burn.update(skater, dt); if (mode === 'xr') { eye.position.copy(xr.head.p); eye.quaternion.copy(xr.head.q); } hud.board(skater, best, found.size, dt); hud.setTip(mode === 'xr' && xr.list == null ? lesson() : ''); hud.tick(dt);
   skater.ducks.forEach((k, i) => { const m = ducks[i]; m.position.copy(k.pos); if (!k.hit) { m.position.y += Math.sin(clock * 2 + i) * 0.035; m.rotation.set(0, clock * 0.7 + i, 0); } else { m.rotation.x += dt * k.vel.length() * 1.5; m.rotation.y += dt * 2; } });
-  rig.position.copy(skater.rig); rig.rotation.y = skater.yaw; rig.updateMatrixWorld(true); stage.update(modes, dt, eye, park.probe, mode === 'xr' ? xr.gun : null); stage.board(modes, mode === 'xr' && xr.list == null); xr.building ? stage.picker(mode === 'xr' && xr.list != null, xr.list, 'Build', BUILD_LIST, 'pick') : stage.picker(mode === 'xr' && xr.list != null, xr.list);
+  rig.position.copy(skater.rig); rig.rotation.y = skater.yaw; rig.updateMatrixWorld(true); stage.update(modes, dt, eye, park.probe, mode === 'xr' ? xr.arm : null); stage.board(modes, mode === 'xr' && xr.list == null); xr.building ? stage.picker(mode === 'xr' && xr.list != null, xr.list, 'Build', BUILD_LIST, 'pick') : stage.picker(mode === 'xr' && xr.list != null, xr.list);
   if (mode === 'xr') {
-    headFwd.set(0, 0, -1).applyQuaternion(xr.head.q); const a = Math.atan2(-headFwd.x, -headFwd.z), d = Math.atan2(Math.sin(a - talk.rotation.y), Math.cos(a - talk.rotation.y)); talk.rotation.y += d * Math.min(1, dt * 3); talk.position.set(xr.head.p.x, xr.head.p.y - 0.12, xr.head.p.z); vignette.material.uniforms.k.value = damp(vignette.material.uniforms.k.value, Math.max(clamp((skater.speed - 3) / 5, 0, 1) * 0.8, clamp((Math.abs(xr.turnV || 0) + Math.abs(skater.turnV || 0) - 0.5) / 1.6, 0, 1) * 0.7, skater.tumble > 0 ? 1 : 0), 4, dt);
+    headFwd.set(0, 0, -1).applyQuaternion(xr.head.q); const a = Math.atan2(-headFwd.x, -headFwd.z), d = Math.atan2(Math.sin(a - talk.rotation.y), Math.cos(a - talk.rotation.y)); if (xr.list == null || Math.abs(d) > 0.7 || (xr.listT = (xr.listT || 0) + dt) < 0.4) talk.rotation.y += d * Math.min(1, dt * (xr.list == null ? 3 : 7)); if (xr.list == null) xr.listT = 0; talk.position.set(xr.head.p.x, xr.head.p.y - 0.12, xr.head.p.z); vignette.material.uniforms.k.value = damp(vignette.material.uniforms.k.value, Math.max(clamp((skater.speed - 3) / 5, 0, 1) * 0.8, clamp((Math.abs(xr.turnV || 0) + Math.abs(skater.turnV || 0) - 0.5) / 1.6, 0, 1) * 0.7, skater.tumble > 0 ? 1 : 0), 4, dt);
   } else {
     if (mode === 'menu') demoCam(dt); else eyeCam(dt);
-    if (mode === 'play') { const c = skater.combo, t = lesson(); text('score', skater.score.toLocaleString('en')); text('duckn', `${skater.duckCount} of ${skater.ducks.length} ducks`); text('found', `${found.size} of ${TOTAL} tricks`); text('combo', c.open ? `${Math.round(c.pts)} × ${Math.min(12, c.names.length)}` : ''); text('tip', t || (!coarse && !locked() && document.pointerLockElement !== undefined && step < 1 ? 'Click to use your hands' : '')); text('offb', skater.off ? 'Get on' : 'Get off'); if (modes.on) { text('clock', modes.clock); text('goal', modes.goal); const R = modes.rows(), k = R.map(r => r.name + r.val + r.hot).join('|'); if (seen.rows !== k) { seen.rows = k; $('rows').innerHTML = R.map(r => `<li class="${r.you ? 'you' : r.hot ? 'hot' : ''}"><span>${r.name}</span><span>${r.val}</span></li>`).join(''); } } if (document.body.dataset.foot !== String(skater.off)) document.body.dataset.foot = skater.off; }
+    if (mode === 'play') { const c = skater.combo, t = lesson(); text('score', skater.score.toLocaleString('en')); text('duckn', `${skater.duckCount} of ${skater.ducks.length} ducks`); text('found', `${found.size} of ${TOTAL} tricks`); text('combo', c.open ? `${Math.round(c.pts)} × ${Math.min(12, c.names.length)}` : ''); text('tip', t || (!coarse && !locked() && document.pointerLockElement !== undefined && step < 1 ? 'Click to use your hands' : '')); text('offb', skater.off ? 'Get on' : 'Get off'); { const k = modes.you.weapon ? modes.lock ? 'hot' : 'on' : ''; if (seen.dot !== k) { seen.dot = k; $('dot').className = k; } $('dot').style.setProperty('--d', (modes.you.draw || 0).toFixed(2)); } if (modes.on) { text('clock', modes.clock); text('goal', modes.goal); const R = modes.rows(), k = R.map(r => r.name + r.val + r.hot).join('|'); if (seen.rows !== k) { seen.rows = k; $('rows').innerHTML = R.map(r => `<li class="${r.you ? 'you' : r.hot ? 'hot' : ''}"><span>${r.name}</span><span>${r.val}</span></li>`).join(''); } } if (document.body.dataset.foot !== String(skater.off)) document.body.dataset.foot = skater.off; }
   }
   if (sound && mode !== 'menu') { sound.ride(skater, burn.snow); if (!muted) sound.groove(sound.c.currentTime + 0.25); }
 }

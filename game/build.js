@@ -1,8 +1,8 @@
 // The snow sandbox: kickers and rails you put down yourself. Only the solid things live here;
 // snow.js draws them. They are kept between visits, and leave the mountain when a race starts.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { ramp, addSolid, dropSolid, snowY, midX, wide, downAt, TRUNKS, KICKS, RAILS3, LONG } from './hill.js?v=13';
-import { addRail, dropRail } from './park.js?v=13';
+import { ramp, addSolid, dropSolid, snowY, midX, wide, downAt, TRUNKS, KICKS, RAILS3, LONG } from './hill.js?v=14';
+import { addRail, dropRail } from './park.js?v=14';
 const { sin, cos, max, min, abs, hypot, atan2, PI } = Math, clamp = (v, a, b) => max(a, min(b, v));
 export const PIECES = {
   kicker: { name: 'Kicker', brief: 'A jump', len: 6.5, w: 4.6, high: 1.15, land: 11 },

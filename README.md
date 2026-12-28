@@ -14,13 +14,18 @@ and climb with your hands.
 | Free skate | The whole park to yourself. Find every trick |
 | Obby | Nine obstacles high over the beach, with checkpoints and a best time |
 | Tag | Skate away from whoever is it. Least time as it wins |
-| Blasters | Knock the others off their boards. First to 7 wins |
+| Battle | Pistols, bows and swords. Knock the others off their boards, first to 7 wins |
 | Snowboard | Race three others down a mountain. First to the bottom wins |
 | Snow sandbox | The mountain to yourself. Build your own kickers and rails, and ride them |
 | Points race | Gates, tricks and places all score. Highest points wins |
 
-Pick one in the menu. In the headset, click the left stick for the list. The
-other riders are played by the computer.
+Pick one in the menu. In the headset, click the left stick for the list, point at a
+line and pull the trigger. The other riders are played by the computer.
+
+In a battle, X swaps weapon in the headset, 1 to 3 or the mouse wheel on a computer,
+and the buttons at the top on a phone. Three hits and you are off the board. In the
+headset the weapons are really in your hands: lift a hand off the board and it holds
+one. A swinging sword sends shots back.
 
 In the sandbox, a piece lands ahead of you. In VR, click the left stick to choose
 one. On a computer, press 1 to 4 for a piece, 5 to undo and 0 to clear. On a phone,
@@ -34,13 +39,15 @@ own browser and press **Play in VR**.
 
 | Move | In the headset | Computer | Phone |
 | --- | --- | --- | --- |
-| Push | Reach one hand down beside the board, sweep it back | Hold a mouse button, swing the mouse back | Left stick up |
+| Push | Reach one hand down beside the board, sweep it back. Or hold the left stick up | Hold a mouse button, swing the mouse back | Left stick up |
 | Turn | Tip or twist the board with your hands, or left stick | Look where you want to go, or A and D | Left stick |
-| Jump | A or X, or lift a hand and hit the tail | Space | Hold Jump, let go |
+| Jump | A, or lift a hand and hit the tail | Space | Hold Jump, let go |
 | Flip | In the air, hold a trigger and flick, or left stick | In the air, hold a mouse button and flick, or arrow keys | Swipe on Jump in the air |
 | Grab the board, the ground or a wall | Hold the back trigger, or squeeze the side button | E | Grab |
 | Get off or on | B or Y | B | Get off |
-| Shoot, in blasters | Trigger (the side button grabs) | Right mouse button or X | Shoot |
+| Pistol | Point a hand, hold the trigger | Hold the right mouse button or X | Hold Shoot |
+| Bow | Hold a trigger, pull that hand back, let go | Hold the right mouse button, let go | Hold Draw, let go |
+| Sword | Swing it. The trigger leaps at somebody | Right mouse button | Swing |
 | Turn your view | Right stick | Mouse | Drag |
 | Restart | Click the right stick | R | Restart |
 
@@ -55,6 +62,7 @@ Plain files, no build step: serve the folder with any web server (`npm start`).
 - `game/build.js` is the snow sandbox: the pieces you put down, take away and keep.
 - `game/modes.js` holds the rules of the games, `game/bot.js` the other riders and
   `game/stage.js` what you see of them.
+- `game/arms.js` has the numbers for each weapon and `game/weapons.js` draws them.
 - `game/course.js` is the obby and `game/hill.js` the mountain, as solid shapes.
   `game/places.js` and `game/snow.js` draw them. The mountain's sun and shade come
   from `tools/art/bake-snow.mjs`, then `pack-snow.py`.
@@ -65,5 +73,5 @@ Plain files, no build step: serve the folder with any web server (`npm start`).
 `npm test` checks the ride and the rules of every game. `tools/test-xr.mjs`
 plays the VR mode on an emulated Quest 3, `tools/test-flat.mjs keys|touch` plays
 the screen version, `tools/test-games.mjs keys|touch|xr` starts every
-game, and `tools/test-build.mjs keys|touch|xr` builds in the sandbox.
-Those three need Playwright, the `iwer` package and a local server on port 8080.
+game, `tools/test-battle.mjs keys|touch|xr` tries the weapons, and
+`tools/test-build.mjs keys|touch|xr` builds in the sandbox. Those need Playwright, the `iwer` package and a local server on port 8080.
