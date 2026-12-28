@@ -1,9 +1,9 @@
 // The rider: a head, a body and two long arms. No legs, because the hands do the
 // standing. Posed every frame from the real head and hands.
 import * as THREE from '../vendor/three.module.min.js';
-import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=6';
-import { bytes } from './scene.js?v=6';
-import { TUNE } from './skater.js?v=6';
+import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=7';
+import { bytes } from './scene.js?v=7';
+import { TUNE } from './skater.js?v=7';
 const V = THREE.Vector3, HIDDEN_FROM_SELF = 5, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const FUR = new THREE.Color('#37406b');
 
@@ -20,7 +20,7 @@ function lit(mat, rim = 0, part = '', flip = 1) { // dims the rider in shade; ve
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, light); let f = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSun,uAmb,uOwn;' + (part ? `varying vec3 vO; ${HUES} float el(vec3 p,vec3 c,vec3 r){ return (length((p-c)/r)-1.)*min(r.x,min(r.y,r.z)); } float ink(float d){ float w=fwidth(d)*.75+.0002; return 1.-smoothstep(-w,w,d); }` : ''));
     if (part) { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvO=position*vec3(${flip.toFixed(1)},1.,1.);`); f = f.replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 o=vO, c=diffuseColor.rgb; ${PAINT[part]} diffuseColor.rgb=c; }`); }
-    if (part !== 'hand') f = f.replace('#include <clipping_planes_fragment>', 'if(uOwn>0.&&1./gl_FragCoord.w<uOwn*(.85+.3*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))) discard;');      // your own shoulder never blocks your view
+    if (part !== 'hand') f = f.replace('#include <clipping_planes_fragment>', 'if(uOwn>0.&&1./gl_FragCoord.w<uOwn*(.97+.06*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))) discard;');      // your own shoulder never blocks your view
     f = f.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=uSun;'));
     f = f.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nfloat ao=diffuseColor.a; iblIrradiance*=ao*uAmb; radiance*=ao*uAmb;' + (rim ? `\nreflectedLight.indirectDiffuse+=(diffuseColor.rgb*.8+.03)*vec3(1.5,1.05,.95)*pow(1.-saturate(dot(geometryNormal,geometryViewDir)),2.6)*uAmb*ao*${rim.toFixed(2)};` : ''));
     s.fragmentShader = f;
@@ -55,11 +55,11 @@ export function makeBoard() {
   let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const grip = words(256, 896, (g, w, h) => { g.fillStyle = '#23262e'; g.fillRect(0, 0, w, h); for (let i = 0; i < 26000; i++) { const v = rnd(); g.fillStyle = v < 0.62 ? 'rgba(8,9,12,.55)' : `rgba(150,158,175,${0.1 + v * 0.22})`; g.fillRect(rnd() * w, rnd() * h, 1.3, 1.3); } g.fillStyle = '#f5b02e'; g.fillRect(0, h / 2 - 9, w, 18); for (const s of [-1, 1]) for (const a of [-1, 1]) for (const b of [-1, 1]) { g.fillStyle = '#c9ced8'; g.beginPath(); g.arc(w / 2 + a * 26, h / 2 + s * 205 + b * 26, 5, 0, 7); g.fill(); } });
   const under = words(256, 896, (g, w, h) => { const bands = ['#1f5660', '#f0553a', '#f5b02e', '#fff1dc', '#4fb8b8']; g.fillStyle = '#f0553a'; g.fillRect(0, 0, w, h); bands.forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(w / 2, h * 0.7, 330 - i * 62, 0, 7); g.fill(); }); g.save(); g.translate(w / 2, h * 0.27); g.rotate(-Math.PI / 2); g.font = '92px Shrikhand, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff1dc'; g.fillText('Handplant', -14, 4); g.restore(); });
-  const G = new THREE.Group(), std = o => lit(new THREE.MeshStandardMaterial(o)), put = (g, mat) => { const o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; G.add(o); return o; };
+  const G = new THREE.Group(), deck = G.deck = new THREE.Group(), std = o => lit(new THREE.MeshStandardMaterial(o)), put = (g, mat, to = deck) => { const o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; to.add(o); return o; }; G.add(deck);
   put(smoothN(geo(top, uvT)), std({ map: grip.t, roughness: 0.93 })); put(smoothN(geo(bot, uvB)), std({ map: under.t, roughness: 0.32 })); put(geo(rim, uvR), std({ color: '#d99a5b', roughness: 0.5 }));
   const metal = [], wheels = []; for (const z of [-0.245, 0.245]) { const s = Math.sign(z), y = 0.04; metal.push(box(0.062, 0.008, 0.095, 0, H - 0.024, z), box(0.04, 0.03, 0.05, 0, H - 0.042, z), rod(new V(0, H - 0.05, z + s * 0.012), new V(0, y, z - s * 0.012), 0.017, null, 14), rod(new V(-0.082, y, z), new V(0.082, y, z), 0.0145, null, 14), rod(new V(-0.132, y, z), new V(0.132, y, z), 0.005, null, 8));
     for (const x of [-0.108, 0.108]) { const pr = [[0.012, -0.021], [0.03, -0.021], [0.037, -0.0165], [0.04, -0.009], [0.04, 0.009], [0.037, 0.0165], [0.03, 0.021], [0.012, 0.021]].map(p => new THREE.Vector2(...p)); wheels.push(tint(new THREE.LatheGeometry(pr, 28).rotateZ(Math.PI / 2).translate(x, y, z), INK.cream), rod(new V(x - 0.0215, y, z), new V(x + 0.0215, y, z), 0.0175, INK.coral, 18)); } }
-  put(merge(metal), std({ color: '#d5dae2', metalness: 1, roughness: 0.3 })); G.wheels = put(merge(wheels), std({ vertexColors: true, roughness: 0.28 })); G.repaint = () => { grip.paint(); under.paint(); }; return G;
+  put(merge(metal), std({ color: '#d5dae2', metalness: 1, roughness: 0.3 }), G); G.wheels = put(merge(wheels), std({ vertexColors: true, roughness: 0.28 }), G); G.repaint = () => { grip.paint(); under.paint(); }; return G;
 }
 
 // ---------------------------------------------------------------- arms: a smooth tube bent round the elbow
@@ -95,7 +95,7 @@ export class Avatar {
   static seeSelf(cam) { cam.layers.disable(HIDDEN_FROM_SELF); }
   update(s, dt, probe) {
     if (probe) { const k = Math.min(1, dt * 10), sky = probe.sky ** 2.2 * 12; light.uSun.value += (probe.sun - light.uSun.value) * k; light.uAmb.value += (clamp(sky / 2.4, 0.42, 1.25) - light.uAmb.value) * k; }
-    const up = b0.copy(s.up).lerp(UP, 0.35).normalize(); this.board.position.copy(s.boardP); this.board.quaternion.copy(s.boardQ);
+    const up = b0.copy(s.up).lerp(UP, 0.35).normalize(); this.board.position.copy(s.boardP); this.board.quaternion.copy(s.boardQ); const lean = s.off ? 0 : s.deckLean || 0; this.board.deck.rotation.z = lean; this.board.deck.position.set(Math.sin(lean) * 0.05, 0.05 - Math.cos(lean) * 0.05, 0);      // the deck leans over trucks that stay flat
     // ---- head
     const H = this.head; H.quaternion.copy(s.headQ); H.position.copy(s.headW).add(d1.set(0, -0.006, 0.09).applyQuaternion(s.headQ)); this.blink -= dt; const lid = this.blink < 0.11 ? 0.12 : 1; if (this.blink < 0) this.blink = 1.6 + (Math.abs(Math.sin(s.pos.x * 7 + s.pos.z * 3)) * 3); this.eyes.scale.y = lid; this.eyes.position.y = lid < 1 ? 0.006 : 0;
     // ---- body: hangs from the neck, turns to follow the hands, swings a little when you speed up or stop
@@ -107,7 +107,7 @@ export class Avatar {
     const hip = j2.copy(neck).addScaledVector(up, -0.36).addScaledVector(mid, 0.3).addScaledVector(F, -0.075).add(this.swing), spine = d1.subVectors(neck, hip).normalize(); b2.crossVectors(R, spine).normalize(); b3.crossVectors(spine, b2).normalize(); M.makeBasis(b3, spine, b2); this.torso.quaternion.setFromRotationMatrix(M); this.torso.position.copy(neck);
     // ---- arms
     s.hands.forEach((h, i) => {
-      const a = this.arms[i], side = a.side, sh = j3.set(side * 0.178, -0.066, 0.012).applyQuaternion(this.torso.quaternion).add(neck); if (this.own) sh.addScaledVector(up, -0.05).addScaledVector(F, -0.07);
+      const a = this.arms[i], side = a.side, sh = j3.set(side * 0.178, -0.066, 0.012).applyQuaternion(this.torso.quaternion).add(neck); if (this.own) sh.addScaledVector(up, -0.13).addScaledVector(F, -0.12).addScaledVector(R, side * 0.03);      // seen from your own eyes the arms come in from below
       Q.copy(h.quat).multiply(Q2.setFromAxisAngle(ZZ, -side * Math.PI / 2)); const f = d2.set(0, 0, -1).applyQuaternion(Q), u = d3.set(0, 1, 0).applyQuaternion(Q); if (h.flat > 0) { u.lerp(h.up, h.flat).normalize(); } // a wrist only bends so far: the fingers follow the forearm, and the controller has its say within that
       const arm = d1.copy(h.show).sub(a.elbow.lengthSq() ? a.elbow : sh); if (arm.lengthSq() < 1e-4) arm.copy(F); arm.normalize(); const firm = h.flat || 0;
       if (firm > 0) { const g = d5.copy(arm).addScaledVector(u, -arm.dot(u)); g.addScaledVector(F, 0.5); g.addScaledVector(u, -g.dot(u)); if (g.lengthSq() < 0.01) g.copy(F); g.normalize(); f.addScaledVector(u, -f.dot(u)); const sure = f.length(); if (sure > 0.05) f.divideScalar(sure); else f.copy(g); if (f.dot(g) < 0) f.addScaledVector(g, -f.dot(g) * 1.6); f.lerp(g, clamp(1 - sure * sure, 0.35, 1) * firm).normalize(); }
@@ -116,7 +116,7 @@ export class Avatar {
       const drop = (1 - smooth(h.mix)) * (h.push ? 0.035 : h.touch ? 0.066 : 0.03), H2 = a.hand; H2.quaternion.copy(a.q); H2.position.copy(h.show).addScaledVector(d5.set(0, 1, 0).applyQuaternion(a.q), -drop);
       a.curl += ((h.holding ? 0.7 : h.flat > 0.5 ? h.grip ? 0.22 : 0 : h.grip || h.trigger ? 0.9 : 0.2) - a.curl) * (1 - Math.exp(-dt * 18)); H2.morphTargetInfluences[0] = a.curl;
       const w = j4.set(0, 0.049, 0.094).applyQuaternion(a.q).add(H2.position); d1.subVectors(w, sh); const D = d1.length() || 1e-4, k = Math.max(1, D / 0.6 * 1.015), l1 = 0.3 * k, x = D / 2, hgt = Math.sqrt(Math.max(0.0004, l1 * l1 - x * x)); d1.divideScalar(D);
-      const pole = d3.copy(R).multiplyScalar(side * 1.0).addScaledVector(F, -0.42).addScaledVector(up, 0.12); pole.addScaledVector(d1, -pole.dot(d1)).normalize(); const e = j5.copy(sh).addScaledVector(d1, x).addScaledVector(pole, hgt); if (a.elbow.lengthSq() === 0 || a.elbow.distanceTo(e) > 0.6) a.off = null; d5.subVectors(e, sh); a.off = a.off ? a.off.lerp(d5, 1 - Math.exp(-dt * 30)) : d5.clone(); e.copy(sh).add(a.off); a.elbow.copy(e); a.arm.bend(sh, e, w, F);
+      const pole = d3.copy(R).multiplyScalar(side * (this.own ? 0.75 : 1)).addScaledVector(F, this.own ? -0.75 : -0.42).addScaledVector(up, this.own ? -0.7 : 0.12); pole.addScaledVector(d1, -pole.dot(d1)).normalize(); const e = j5.copy(sh).addScaledVector(d1, x).addScaledVector(pole, hgt); if (a.elbow.lengthSq() === 0 || a.elbow.distanceTo(e) > 0.6) a.off = null; d5.subVectors(e, sh); a.off = a.off ? a.off.lerp(d5, 1 - Math.exp(-dt * 30)) : d5.clone(); e.copy(sh).add(a.off); a.elbow.copy(e); a.arm.bend(sh, e, w, F);
     });
     // ---- back and front flips turn the whole picture, never the player's own view
     const G = this.group; G.position.set(0, 0, 0); G.quaternion.identity(); if (s.body) { const an = smooth(s.body.u) * 0.75 + s.body.u * 0.25; Q.setFromAxisAngle(d1.set(-s.flat.z, 0, s.flat.x), s.body.way * an * Math.PI * 2); d2.copy(s.headW).lerp(s.boardP, 0.48); G.quaternion.copy(Q); G.position.copy(d2).sub(d3.copy(d2).applyQuaternion(Q)); }

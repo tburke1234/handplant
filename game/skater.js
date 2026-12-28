@@ -3,9 +3,9 @@
 // It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
 // so a headset, a phone and the demo rider all ride the same board.
 import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=6';
-import { Loose } from './loose.js?v=6'; import { Foot, WALK } from './foot.js?v=6';
-import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=6';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=7';
+import { Loose } from './loose.js?v=7'; import { Foot, WALK } from './foot.js?v=7';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=7';
 
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -93,7 +93,7 @@ export class Skater {
     this.fresh = false;
 
     if (!this.autoTurn) this.tilting(dt); this.steering(dt);
-    if (w.pop) this.pop(1.9 + w.pop * 2.9);
+    if (w.pop) this.pop(1.9 + w.pop * 2.9, !this.autoTurn && this.grounded && this.hands[0].on !== this.hands[1].on && this.hands.some(h => h.touch) ? 'Boneless' : undefined);
     const n = max(1, Math.ceil(dt * 180)), q = dt / n;
     for (let i = 1; i <= n && !this.off; i++) { for (const h of this.hands) h.local.copy(h.from).lerp(h.to, i / n); this.step(q); }
     this.toWorld(head.p, this.headW); if (!this.off) this.blockHead();
@@ -145,7 +145,7 @@ export class Skater {
       if (!this.carry) L.step(dt); for (const k of L.hits.splice(0)) this.emit('clack', k);
       // put both hands on it, or walk onto it, and you are riding again
       if (this.offAge > 0.9 && !this.tumble && !this.carry && L.upright > 0.8) { L.origin(P); D.set(0, 0, -1).applyQuaternion(L.q).setY(0).normalize(); const over = p => { W.subVectors(p, P); return { f: W.dot(D), u: -W.x * D.z + W.z * D.x, y: W.y }; };
-        const step = this.autoTurn ? (() => { const k = over(F.head); if (hypot(k.f, k.u) > 1.3) this.left = true; return this.left && abs(k.f) < 0.42 && abs(k.u) < 0.3 && k.y < 1.1 && F.v.y < 0.5; })() : this.hands.map(h => { const k = over(h.pos); if (hypot(k.f, k.u) > 0.6 || k.y > 0.24) h.away = true; return h.away && abs(k.f) < 0.5 && abs(k.u) < 0.22 && k.y > 0 && k.y < 0.26; }).every(Boolean) && L.v.length() < 6;
+        const step = this.autoTurn ? (() => { const k = over(F.head); if (hypot(k.f, k.u) > 1.3) this.left = true; return this.left && abs(k.f) < 0.42 && abs(k.u) < 0.3 && k.y < 1.1 && F.v.y < 0.5; })() : this.hands.map(h => { const k = over(h.pos), far = hypot(k.f, k.u); if (far > 0.65 || k.y > 0.235) h.away = true; const touch = h.valid && !h.grip && h.away && abs(k.f) < 0.5 && abs(k.u) < 0.2 && k.y > 0.02 && k.y < 0.21; h.restT = touch ? (h.restT || 0) + dt : 0; return h.restT > 0.05; }).some(Boolean) && L.v.length() < 6;
         if (step) { if (D.dot(this.flat) < 0) D.negate(); P.y += TUNE.wheel; this.left = false; W.copy(L.v).setY(0); if (this.autoTurn) W.addScaledVector(D, max(0, F.v.dot(D)) * 0.9); this.getOn(P.clone(), D.clone(), W.clone()); } }
     }
     if (this.off) { this.duckHits(dt); this.scoring(dt); } this.pose(dt);
@@ -178,14 +178,13 @@ export class Skater {
       else { this.deckRoom(h.slot[0], h.slot[1], D); this.held.add(W.subVectors(h.to, D)); }                     // in the air the board goes wherever your hands take it
     }
     if (n) { p /= n; r /= n; this.held.divideScalar(n); }
-    if (a.on && b.on) { const df = a.f - b.f, du = a.u - b.u, dy = a.y - b.y, flat = v => sign(v) * max(0, abs(v) - 0.03); if (abs(df) > 0.13) p += Math.atan(flat(dy) / df); if (abs(du) > 0.16) r += Math.atan(flat(dy) / du); }
-    const P_ = air ? 2.6 : 0.5, R_ = air ? 2.6 : 0.46; k.tp = n ? clamp(p, -P_, P_) : 0; k.tr = n ? clamp(r, -R_, R_) : 0; const soon = air && !n && this.timeToGround() < 0.3, [K, Z] = n ? [420, 30] : air ? soon ? [130, 14] : [16, 2.2] : [230, 13], steps = max(1, Math.ceil(dt * 200)), e = dt / steps;
+    if (a.on && b.on && !this.grounded) { const df = a.f - b.f, du = a.u - b.u, dy = a.y - b.y, flat = v => sign(v) * max(0, abs(v) - 0.03); if (abs(df) > 0.13) p += Math.atan(flat(dy) / df); if (abs(du) > 0.16) r += Math.atan(flat(dy) / du); }
+    const low = this.grounded, P_ = air ? 2.6 : low ? 0 : 0.5, R_ = air ? 2.6 : 0.46; k.tp = n ? clamp(p, -P_, P_) : 0; k.tr = n ? clamp(r, -R_, R_) : 0; const soon = air && !n && this.timeToGround() < 0.3, [K, Z] = n ? [420, 30] : air ? soon ? [130, 14] : [16, 2.2] : [230, 13], steps = max(1, Math.ceil(dt * 200)), e = dt / steps;
     for (let i = 0; i < steps; i++) { k.vp += ((k.tp - k.p) * K - k.vp * Z) * e; k.vr += ((k.tr - k.r) * K - k.vr * Z) * e; k.p += k.vp * e; k.r += k.vr * e; }
     this.toWorldDir(this.held, D); if (D.length() > 0.7) D.setLength(0.7); D.y = max(D.y, -0.04); this.heldW.lerp(D, 1 - exp(-dt * (air && n ? 40 : 16)));
     // let go while it is turning fast and it spins off: a flip, in the direction you threw it
     const had = this.hadHands; this.hadHands = n > 0; if (n) { this.throwR = max(abs(k.vr), abs(this.throwR || 0) * exp(-dt * 14)) * (abs(k.vr) > 1 ? sign(k.vr) : sign(this.throwR || 1)); this.throwP = max(abs(k.vp), abs(this.throwP || 0) * exp(-dt * 14)) * (abs(k.vp) > 1 ? sign(k.vp) : sign(this.throwP || 1)); }
     else if (had && air && !this.flip) { const R = this.throwR || 0, X_ = this.throwP || 0, big = max(abs(R), abs(X_)); if (big > 5) { this.grab = null; const from = [-k.r / PI / 2, 0, k.p / PI / 2]; if (this.startFlip(abs(R) > abs(X_) * 0.7 ? R < 0 ? 'kick' : 'heel' : X_ > 0 ? 'imp' : 'shove', big > 11 ? 1 : 0)) { this.flip.off = from; this.flip.ease = 1; k.p = k.r = k.vp = k.vr = 0; } } this.throwR = this.throwP = 0; }
-    if (this.grounded && k.p > 0.34 && this.speed > 0.8) { this.scrape = 1; this.slow(5 * dt); }
   }
 
   // ------------------------------------------------------------ steering
@@ -208,8 +207,7 @@ export class Skater {
     const v = this.speed, slowly = clamp((v - 0.3) / 1.1, 0, 1), most = (this.autoTurn ? mix(2.1, 1.75, slowly) : mix(1.3, 1.45, slowly)) * (v > 6 ? 6 / v * 0.6 + 0.4 : 1); let aimV = clamp(s, -1, 1) * most, slew = this.autoTurn ? 11 : 4.5;
     if (w.follow != null) { aimV += clamp(-w.follow * 6, -most * 1.5, most * 1.5); slew = 26; }
     const now = this.turnV || 0; this.turnV = now + clamp((aimV - now) * (1 - exp(-dt * 16)), -slew * dt, slew * dt); this.steer = clamp(this.turnV / most, -1, 1); this.braking = brake; this.turned = 0;
-    const on = this.hands.filter(h => h.on), mean = on.length ? on.reduce((t, h) => t + h.slot[0], 0) / on.length : 0;
-    const t = this.autoTurn ? w.aim[1] || 0 : clamp((on.length === 2 ? clamp(mean / 0.3, -1, 1) : 0) - sign(this.leanBack) * clamp((abs(this.leanBack) - 0.12) / 0.14, 0, 1) + (this.supported ? w.aim[1] : 0) - (abs(this.tilt3.p) > 0.15 ? this.tilt3.p / 0.24 : 0), -1, 1);   // peering down at the board is not a manual
+    const t = this.autoTurn ? w.aim[1] || 0 : this.grounded ? w.aim[1] || 0 : clamp((this.supported ? w.aim[1] : 0) - sign(this.leanBack) * clamp((abs(this.leanBack) - 0.12) / 0.14, 0, 1) - (abs(this.tilt3.p) > 0.15 ? this.tilt3.p / 0.24 : 0), -1, 1);   // peering down at the board is not a manual
     this.weight += (t - this.weight) * (1 - exp(-dt * 14));
   }
 
@@ -229,6 +227,12 @@ export class Skater {
   }
 
   // ------------------------------------------------------------ hands
+  // touch the board anywhere and the hand goes to its own spot: one over the front wheels, one over the back.
+  // Whichever hand is further forward gets the front, and it keeps that spot until both hands are off.
+  spot(h) {
+    if (this.autoTurn) return; const o = this.hands[h.side < 0 ? 1 : 0]; h.front = o.on ? !o.front : abs(h.f - o.f) > 0.1 && o.valid ? h.f > o.f : h.side < 0;
+    h.slot = [h.front ? 0.2 : -0.2, h.side * 0.032];
+  }
   hand(h, dt) {
     if (this.plant?.hand === h) { h.on = false; return; }
     // is it over the deck? Judged in your own room, so it works the same up a ramp as on the flat
@@ -238,12 +242,12 @@ export class Skater {
     const free = this.flip || this.bail > 0.25 || this.plant?.hand === h || h.push || (h.trigger && air);
     // squeeze over the board and that hand is locked to it until you let go: ride, steer, push with the other one
     const down = abs(u) > 0.17 && y < 0.02 || y < -0.07; if (!h.grip || (h.hold === 'board' && down && !air)) h.hold = h.grip ? 'push' : null; else if (h.hold === 'push' && !air && !down && h.on) h.hold = 'board'; else if (!h.hold) h.hold = down && !air ? 'push' : h.on || (abs(u) < 0.32 && abs(f) < 0.66 && y > -0.1 && y < 0.55) ? 'board' : 'ground';
-    if (h.hold === 'board' && !free && !air && abs(u) < 1 && abs(f) < 1.1) { if (!h.on) { h.on = true; h.onT = 0; h.slot = [clamp(f, -0.36, 0.36), clamp(u, -0.085, 0.085)]; this.emit('grab', { hand: h }); } h.onT += dt; this.toWorld(h.local, h.pos); h.touch = false; h.press = h.peak = h.age = h.scrape = 0; return; }
-    const on = !free && (h.on ? h.grip && air ? abs(u) < 0.95 && abs(f) < 1 && y < 1.15 : !(y < -0.035 && abs(u) > 0.2 && this.popT > 0.3) && abs(u) < 0.36 && abs(f) < 0.72 && y < (h.grip ? 0.6 : air ? 0.55 : 0.27) : h.grip && air ? abs(u) < 0.36 && abs(f) < 0.68 && y > -0.2 && y < 0.62 : abs(u) < 0.24 && abs(f) < 0.56 && y > -0.06 && y < (air ? 0.36 : 0.15) && h.vel.y < 1 && hypot(h.vel.x, h.vel.z) < 3);
-    if (on !== h.on) { h.on = on; h.onT = 0; if (on) { h.slot = [clamp(f, -0.36, 0.36), clamp(u, -0.085, 0.085)]; h.landV = -h.vel.y; if (!air || this.airT > 0.2) this.emit('tap', { hand: h, power: clamp(-h.vel.y / 3, 0.05, 0.6) }); } }
-    h.onT += dt;
+    if (h.hold === 'board' && !free && !air && abs(u) < 1 && abs(f) < 1.1) { if (!h.on) { h.on = true; h.onT = 0; h.slot = [clamp(f, -0.36, 0.36), clamp(u, -0.085, 0.085)]; this.spot(h); this.emit('grab', { hand: h }); } h.onT += dt; this.toWorld(h.local, h.pos); h.touch = false; h.press = h.peak = h.age = h.scrape = 0; return; }
+    const on = !free && (h.on ? h.grip && air ? abs(u) < 0.95 && abs(f) < 1 && y < 1.15 : !(y < -0.035 && abs(u) > 0.2 && this.popT > 0.3) && abs(u) < 0.36 && abs(f) < 0.72 && y < (h.grip ? 0.6 : air ? 0.55 : h.vel.y > 0.8 ? 0.15 : 0.28) : h.grip && air ? abs(u) < 0.36 && abs(f) < 0.68 && y > -0.2 && y < 0.62 : abs(u) < (this.autoTurn ? 0.24 : 0.27) && abs(f) < (this.autoTurn ? 0.56 : 0.64) && y > -0.06 && y < (air ? 0.36 : this.autoTurn ? 0.15 : 0.2) && h.vel.y < 1 && hypot(h.vel.x, h.vel.z) < 3);
+    if (on !== h.on) { h.on = on; h.onT = 0; if (on) { h.slot = [clamp(f, -0.36, 0.36), clamp(u, -0.085, 0.085)]; this.spot(h); h.landV = -h.vel.y; h.hitTail = f < -0.14 && (h.upT || 0) > 0.05 && -h.vel.y > 1.3 * hypot(h.vel.x, h.vel.z); if (!air || this.airT > 0.2) this.emit('tap', { hand: h, power: clamp(-h.vel.y / 3, 0.05, 0.6) }); } }
+    h.onT += dt; h.upT = on || y < 0.1 ? 0 : (h.upT || 0) + dt;
     if (on) {
-      const k = 1 - exp(-dt * 18); h.slot[0] += (clamp(f, -0.36, 0.36) - h.slot[0]) * k; h.slot[1] += (clamp(u, -0.085, 0.085) - h.slot[1]) * k;
+      if (this.autoTurn) { const k = 1 - exp(-dt * 18); h.slot[0] += (clamp(f, -0.36, 0.36) - h.slot[0]) * k; h.slot[1] += (clamp(u, -0.085, 0.085) - h.slot[1]) * k; }
       this.toWorld(h.local, h.pos); h.touch = false; h.press = h.peak = h.age = 0; h.scrape = 0; return;
     }
     if (h.push) { this.toWorld(h.local, h.pos); this.thrust(h, dt); return; }
@@ -315,21 +319,10 @@ export class Skater {
     X.crossVectors(D2, dir); if (X.lengthSq() < 1e-6) X.copy(this.ground); this.vel.applyAxisAngle(X.normalize(), min(a, most));
   }
 
-  // stamp both hands on the deck, or yank it up, and it pops. One hand on the deck and one slammed on the ground is a boneless.
+  // the wheels stay on the ground until you mean it: press jump, or lift your back hand and hit the tail with it
   checkPop() {
     if (this.autoTurn || this.bail || this.plant) return;
-    const [a, b] = this.hands, da = -a.vel.y, db = -b.vel.y, down = (da + db) / 2, sweep = h => hypot(h.vel.x, h.vel.z), tail = h => h.on && h.onT > 0.12 && h.slot[0] < -0.09 && -h.vel.y > 1.25 && -h.vel.y > sweep(h) * 1.2; let v = 0, name = null;
-    if (a.on && b.on) {
-      if (this.touchdown < 0.15 && !this.grind) return;
-      const settled = min(a.onT, b.onT) > 0.12, need = settled ? TUNE.pop : 1.7;
-      if (down > need && min(da, db) > need * 0.55 && down > (sweep(a) + sweep(b)) / 2) v = down; else if (settled && down < -1.5 && max(da, db) < -1.0) v = -down * 0.92;
-      else if (tail(a) || tail(b)) v = max(da, db) * 1.02;
-      if (this.grind && this.grind.t < 0.2) v = 0;
-    } else if (this.grind) return;
-    else if (a.on !== b.on && (tail(a) || tail(b))) v = max(a.on ? da : db) * 1.02;
-    else if (a.on !== b.on) { const h = a.touch ? a : b.touch ? b : null; if (h && h.age > 0.03 && h.press > 1.6 && h.press > sweep(h) * 1.5) { v = h.press * 1.12; name = 'Boneless'; } }
-    else if (a.touch && b.touch && min(a.age, b.age) > 0.035 && a.press + b.press > max(1.8, sweep(a) + sweep(b))) v = (max(a.press, a.peak) + max(b.press, b.peak)) / 2;
-    if (v) this.pop(1.6 + v * 0.85, name);
+    for (const h of this.hands) if (h.hitTail) { h.hitTail = false; if (this.supported && h.landV > 1.3 && this.touchdown > 0.15) return this.pop(1.6 + h.landV * 0.95); }
   }
   pop(lift, name) {
     lift = clamp(lift, 2.4, 5);
@@ -598,12 +591,11 @@ export class Skater {
     if (this.off) return this.poseOff(dt);
     const k = r => dt ? 1 - exp(-dt * r) : 1, up = this.up, v = this.speed, fwd = F1.copy(this.dir).addScaledVector(up, -this.dir.dot(up)); if (fwd.lengthSq() < 1e-4) fwd.copy(this.flat); fwd.normalize();
     const side = E1.crossVectors(fwd, up).normalize(); M.makeBasis(side, up, D.copy(fwd).negate()); Q.setFromRotationMatrix(M);
-    if (this.baseQ.angleTo(Q) > 2.6) this.baseQ.copy(Q); else this.baseQ.slerp(Q, k(32));       // riding fakie is not a spin
-    let yaw = 0, pitch = 0, roll = -this.steer * 0.2 * clamp(v / 3, 0, 1) * (this.grounded ? 1 : 0), lift = 0, slip = 0; const g = this.grind, b = this.grab;
+    if (this.baseQ.angleTo(Q) > 2.6) this.baseQ.copy(Q); else this.baseQ.slerp(Q, k(this.grounded ? 60 : 32));       // riding fakie is not a spin
+    let yaw = 0, pitch = 0, roll = 0, lift = 0, slip = 0; const g = this.grind, b = this.grab;
     if (g) { [yaw, pitch, slip] = g.look; yaw *= g.sign > 0 ? 1 : 1; lift = abs(yaw) > 1 ? -0.035 : 0.01; }
-    else if (this.manual > 0.03 && this.autoTurn) { const s = -this.manualSide; pitch = s * (0.25 + 0.03 * sin(this.manual * 7)); lift = 0.055; }
-    else if (this.slide) { yaw = this.autoTurn || this.braking ? -this.slide * 1.25 : 0; roll = this.slide * 0.12; }
-    else if (this.grounded && abs(this.steer) > 0.15 && v < 0.8) { pitch = 0.13; lift = 0.02; }
+    else if (this.manual > 0.03) { const s = -this.manualSide; pitch = s * (0.25 + 0.03 * sin(this.manual * 7)); lift = 0.055; }
+    else if (this.slide) { yaw = this.autoTurn || this.braking ? -this.slide * 1.25 : 0; }
     else if (b && this.autoTurn) { const e = smooth(b.t / 0.16); roll = b.def[4] * e; pitch = b.def[5] * e; }
     else if (!this.supported && this.didPop && this.airT < 0.34) pitch = 0.62 * sin(min(1, this.airT / 0.34) * PI) * (this.noseUp || 1);
     // hands that are up while you fly bring the board up with them
@@ -612,15 +604,21 @@ export class Skater {
     this.tuck += (tuck - this.tuck) * k(16); const r = this.supported ? 16 : 13;
     this.vYaw += (yaw - this.vYaw) * k(r); this.vPitch += (pitch - this.vPitch) * k(r + 6); this.vRoll += (roll - this.vRoll) * k(r); this.vLift += (lift - this.vLift) * k(r); this.vSlide += (slip - this.vSlide) * k(r);
     const Bq = this.boardQ.copy(this.baseQ); Bq.multiply(Q.setFromAxisAngle(UP, this.vYaw)).multiply(Q.setFromAxisAngle(XX, this.vPitch)).multiply(Q.setFromAxisAngle(ZZ, this.vRoll));
-    const k3 = this.tilt3; if (!this.autoTurn) { this.wobble = max(0, this.wobble - dt); Bq.multiply(Q.setFromAxisAngle(XX, k3.p)).multiply(Q.setFromAxisAngle(ZZ, k3.r + sin(this.wobble * 40) * this.wobble * 0.5)); if (this.grounded) this.vLift += (abs(sin(k3.p)) * 0.245 + abs(sin(k3.r)) * 0.03 - this.vLift) * k(40); }
+    const k3 = this.tilt3; if (!this.autoTurn) { this.wobble = max(0, this.wobble - dt); if (!this.grounded) Bq.multiply(Q.setFromAxisAngle(XX, k3.p)).multiply(Q.setFromAxisAngle(ZZ, k3.r)); }
+    // on the ground the wheels stay down and only the deck leans over them
+    this.deckLean = (this.deckLean || 0) + ((this.grounded ? clamp((this.autoTurn ? 0 : k3.r * 0.45) - this.steer * 0.12 * clamp(v / 3, 0, 1) + (this.slide ? this.slide * 0.1 : 0) + sin((this.wobble || 0) * 40) * (this.wobble || 0) * 0.3, -0.2, 0.2) : 0) - (this.deckLean || 0)) * k(22);
     const p = this.boardP.copy(this.pos).addScaledVector(up, this.vLift + this.tuck - TUNE.wheel); if (!this.autoTurn) p.add(this.heldW); if (abs(this.vSlide) > 0.001) p.addScaledVector(D.set(0, 0, -1).applyQuaternion(Bq), this.vSlide);
+    if (this.grounded && !this.manual && !this.bail) { // find the ground under each pair of wheels and stand the board on it
+      const n = T.set(0, 1, 0).applyQuaternion(Bq), way = W.set(0, 0, -1).applyQuaternion(Bq), at = s => { P.copy(p).addScaledVector(way, s * 0.245).addScaledVector(n, 0.07); let m = 0; for (let i = 0; i < 3; i++) { const d = sdf(P.x, P.y, P.z) - 0.07; P.addScaledVector(n, -d); m -= d; } return clamp(m, -0.09, 0.09); }, a = at(1), c = at(-1);
+      Bq.multiply(Q.setFromAxisAngle(XX, atan2(a - c, 0.49))); p.addScaledVector(n, (a + c) / 2);
+    }
     if (this.flip) { const a = this.flipAngles(ANG), e = min(this.flip.u, 1); Bq.multiply(Q.setFromAxisAngle(UP, a[1] * PI * 2)).multiply(Q.setFromAxisAngle(XX, a[2] * PI * 2)).multiply(Q.setFromAxisAngle(ZZ, -a[0] * PI * 2)); p.addScaledVector(up, 0.08 - 0.07 * sin(PI * e)).sub(D.set(0, 0.08, 0).applyQuaternion(Bq)); }
     if (this.bail > 0) { const t = 1 - this.bail / 0.9, a = sin(PI * min(1, t)); p.addScaledVector(side, a * 0.8).addScaledVector(up, abs(sin(t * PI * 2)) * 0.36 * (1 - t)); Bq.multiply(Q.setFromAxisAngle(D.set(0.4, 0.5, 1).normalize(), smooth(t) * PI * 4)); }
     D.set(0, 1, 0).applyQuaternion(Bq);
     this.hands.forEach((h, i) => {
       const hold = h.on || h.holding, was = h.mix; h.mix = clamp(h.mix + (hold ? 7.5 : -7.5) * (dt || 1), 0, 1); const e = smooth(h.mix);
       let f = h.slot[0], u = h.slot[1], y = TUNE.deck + 0.012; if (h.holding && b && this.autoTurn) { f = b.def[2]; u = b.def[1] === 2 ? h.side * b.def[3] : b.def[3]; y = TUNE.deck - 0.012 * (abs(u) > 0.1 ? 1 : 0); h.slot = [f, u]; }
-      y += max(0, abs(f) - 0.27) ** 2 * 2.2 + max(0, abs(f) - 0.27) * 0.12; C.set(u, y, -f).applyQuaternion(Bq).add(p); h.show.copy(h.pos).lerp(C, e); if (was === 1 && h.mix === 1) h.show.copy(C);
+      y += max(0, abs(f) - 0.27) ** 2 * 2.2 + max(0, abs(f) - 0.27) * 0.12; C.set(u - sin(this.deckLean) * (y - 0.05), y + sin(this.deckLean) * u, -f).applyQuaternion(Bq).add(p); h.show.copy(h.pos).lerp(C, e); if (was === 1 && h.mix === 1) h.show.copy(C);
       h.up.copy(h.touch || h.pushing > 0.05 ? h.n : UP).lerp(D, e).normalize(); h.flat = max(e, h.touch || h.pushing > 0.05 ? 1 : 0);
     });
   }

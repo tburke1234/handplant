@@ -1,18 +1,18 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=6';
-import { INK } from './geo.js?v=6';
-import { Skater } from './skater.js?v=6';
-import { Driver } from './driver.js?v=6';
-import { Avatar } from './avatar.js?v=6';
-import { Hud } from './hud.js?v=6';
-import { Post } from './post.js?v=6';
-import { Sound } from './audio.js?v=6';
-import { Demo } from './demo.js?v=6';
-import { Burn } from './burn.js?v=6';
-import { SELF } from './avatar.js?v=6';
-import { SPAWN } from './park.js?v=6';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=6';
+import { buildScene } from './scene.js?v=7';
+import { INK } from './geo.js?v=7';
+import { Skater } from './skater.js?v=7';
+import { Driver } from './driver.js?v=7';
+import { Avatar } from './avatar.js?v=7';
+import { Hud } from './hud.js?v=7';
+import { Post } from './post.js?v=7';
+import { Sound } from './audio.js?v=7';
+import { Demo } from './demo.js?v=7';
+import { Burn } from './burn.js?v=7';
+import { SELF } from './avatar.js?v=7';
+import { SPAWN } from './park.js?v=7';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=7';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -45,7 +45,7 @@ $('bookb').onclick = () => openBook(true); $('bookx').onclick = () => openBook(f
 
 // ---------------------------------------------------------------- learning by doing
 const LESSON = {
-  xr: ['Your hands stand on the board.\nReach one down beside it and push', 'Press A or X to jump,\nor hit the tail with your back hand', 'In the air, hold a trigger and flick,\nor tip the board over with your hands', 'Tip or twist the board\nwith your hands to turn', 'Press B or Y to get off,\nthen climb with your hands'],
+  xr: ['Touch the board and your hands lock on.\nReach one down beside it and push', 'Press A or X to jump,\nor lift a hand and hit the tail', 'In the air, hold a trigger and flick,\nor tip the board over with your hands', 'Tip or twist the board\nwith your hands to turn', 'Press B or Y to get off,\nthen climb with your hands'],
   keys: ['Hold a mouse button and swing the mouse back to push', 'Press Space to jump', 'In the air, hold a mouse button and flick to flip the board', 'Look where you want to go', 'Press B to get off, then swing the mouse to run and climb'],
   touch: ['Push the left stick up to go', 'Hold Jump, then let go', 'In the air, swipe on Jump to flip the board', 'Steer with the left stick. Drag anywhere to look', 'Tap Get off to run and climb'],
 };
