@@ -1,15 +1,15 @@
 // The park at sunset. Light was ray-traced ahead of time (tools/art) and is only
 // looked up here, which is why it can look like this and still run in a headset.
 import * as THREE from '../vendor/three.module.min.js';
-import { AREA, RAILS, LEAVES, TREES, JUNGLE, HOUSES, WALLS, sdf, railPoint } from './park.js?v=8';
-import { buildPark, buildOutside, PALMS, LAMPS, SUN_DIR } from './world.js?v=8';
-import { INK, merge, tint, box, rod, ball, words } from './geo.js?v=8';
+import { AREA, RAILS, LEAVES, TREES, JUNGLE, HOUSES, WALLS, sdf, railPoint } from './park.js?v=9';
+import { buildPark, buildOutside, PALMS, LAMPS, SUN_DIR } from './world.js?v=9';
+import { INK, merge, tint, box, rod, ball, words } from './geo.js?v=9';
 export { INK };
 const V = THREE.Vector3, SUN = new V(...SUN_DIR);
 
 const SKY = `uniform sampler2D tSky; vec3 skyAt(vec3 d){ float row=(.5-asin(clamp(d.y,-1.,1.))/3.14159265)*1.861818; vec3 e=pow(texture2D(tSky,vec2(atan(d.z,d.x)/6.2831853+.5,1.-min(row,.996))).rgb,vec3(2.2)); return e/(1.-min(e,vec3(.962))); }`;
-const load = (url, o = {}) => new Promise((ok, no) => new THREE.TextureLoader().load(new URL('../assets/' + url + '?v=8', import.meta.url).href, t => { Object.assign(t, { colorSpace: THREE.NoColorSpace, ...o }); ok(t); }, undefined, no));
-export const bytes = url => fetch(new URL('../assets/' + url + '?v=8', import.meta.url)).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.arrayBuffer(); });
+const load = (url, o = {}) => new Promise((ok, no) => new THREE.TextureLoader().load(new URL('../assets/' + url + '?v=9', import.meta.url).href, t => { Object.assign(t, { colorSpace: THREE.NoColorSpace, ...o }); ok(t); }, undefined, no));
+export const bytes = url => fetch(new URL('../assets/' + url + '?v=9', import.meta.url)).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.arrayBuffer(); });
 
 // the band of sky just over the horizon, blurred: far sand fades into it
 function horizon(sky) { const c = document.createElement('canvas'), w = sky.image.width; c.width = 64; c.height = 1; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; const a = document.createElement('canvas'); a.width = 256; a.height = 8; a.getContext('2d').drawImage(sky.image, 0, sky.image.height * 0.915, w, sky.image.height * 0.012, 0, 0, 256, 8); g.filter = 'blur(1px)'; g.drawImage(a, 0, 0, 64, 1); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; }
@@ -121,7 +121,7 @@ export async function buildScene(scene, renderer, { shadow = 1024, lite = false 
   if (at !== lit.length) console.warn('baked light is out of date: run tools/art/bake.mjs');
   // ---- steel
   const steel = new THREE.MeshStandardMaterial({ color: '#dfe3ea', metalness: 1, roughness: 0.3 }), parts = [], tube = (pts, r, loop) => { if (loop) { parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.slice(0, -1), true), 300, r, 8, true).toNonIndexed()); return; } for (let i = 1; i < pts.length; i++) { parts.push(rod(pts[i - 1], pts[i], r)); if (i < pts.length - 1) parts.push(new THREE.SphereGeometry(r, 12, 8).translate(...pts[i])); } for (const e of [pts[0], pts.at(-1)]) parts.push(new THREE.SphereGeometry(r, 12, 8).translate(...e)); };
-  for (const r of RAILS) tube(r.pts, r.kind === 'edge' ? 0.013 : r.kind === 'tube' ? 0.034 : 0.036, r.loop);
+  for (const r of RAILS) if (!r.course) tube(r.pts, r.kind === 'edge' ? 0.013 : r.kind === 'tube' ? 0.034 : 0.036, r.loop);
   const leg = q => { let y = q.y - 0.12; for (let i = 0; i < 40; i++) { const d = sdf(q.x, y, q.z); if (d < 0.004) break; y -= d; } parts.push(rod(new V(q.x, y, q.z), new V(q.x, q.y - 0.02, q.z), 0.024), new THREE.CylinderGeometry(0.075, 0.075, 0.012, 18).translate(q.x, y + 0.006, q.z)); }, P0 = new V(), T0 = new V();
   for (const r of RAILS) for (const k of r.legs || []) { railPoint(r, k * r.length, P0, T0); leg(P0); }
   for (const [x, z, y] of LAMPS) parts.push(rod(new V(x, y - 0.1, z), new V(x, y + 1.1, z), 0.022));
@@ -140,7 +140,7 @@ export async function buildScene(scene, renderer, { shadow = 1024, lite = false 
   const board_ = new THREE.MeshStandardMaterial({ map: shops.t, roughness: 0.6 }); SIGNS.forEach((_, i) => { const [x0, x1, z0, , h] = HOUSES[i], g = new THREE.PlaneGeometry(3, 0.375).rotateY(Math.PI), uv = g.attributes.uv; for (let k = 0; k < 4; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / 3); const o = new THREE.Mesh(g, board_); o.position.set((x0 + x1) / 2, h * 0.52 + 0.36, z0 - 0.02); scene.add(o); });
   // ---- ducks
   const duckGeo = duckGeometry(), duckMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.2 }); const ducks = n => Array.from({ length: n }, () => { const m = new THREE.Mesh(duckGeo, duckMat); scene.add(m); return m; });
-  const probe = makeProbe(light, sunMap), at_ = { sun: 1, sky: 0.4 };
-  const follow = (p, dt) => { sun.target.position.copy(p); sun.position.copy(p).addScaledVector(SUN, 17); sun.target.updateMatrixWorld(); probe(p.x, p.z, at_); U.uRider.value.set(p.x, p.y - 0.12, p.z, 1); wind.value += dt; return at_; };
-  return { sun, ducks, follow, U, probe: (x, z, out) => { probe(x, z, out); return out; }, lettering: () => { mural.paint(); shops.paint(); }, board: { x: 45, y: 4.3, z: -17.25, w: 7.2, h: 2.4, turn: 0 } };
+  const probe = makeProbe(light, sunMap), at_ = { sun: 1, sky: 0.4 }, open = probe(30, 18, {}), shadeAt = (x, z, out) => { if (z < -40 || x > 150) { out.sun = 1; out.sky = open.sky; return out; } return probe(x, z, out); };      // out in the open there is nothing baked
+  const follow = (p, dt) => { sun.target.position.copy(p); sun.position.copy(p).addScaledVector(SUN, 17); sun.target.updateMatrixWorld(); shadeAt(p.x, p.z, at_); U.uRider.value.set(p.x, p.y - 0.12, p.z, 1); wind.value += dt; return at_; };
+  return { sun, ducks, follow, U, probe: (x, z, out) => shadeAt(x, z, out), sunDir: SUN, lettering: () => { mural.paint(); shops.paint(); }, board: { x: 45, y: 4.3, z: -17.25, w: 7.2, h: 2.4, turn: 0 } };
 }

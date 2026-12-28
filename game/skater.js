@@ -3,9 +3,9 @@
 // It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
 // so a headset, a phone and the demo rider all ride the same board.
 import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=8';
-import { Loose } from './loose.js?v=8'; import { Foot, WALK } from './foot.js?v=8';
-import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=8';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=9';
+import { Loose } from './loose.js?v=9'; import { Foot, WALK } from './foot.js?v=9';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=9';
 
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -203,11 +203,16 @@ export class Skater {
       s = ease(s, 0.12, 1) + (ease(l, 0.09, 0.25) - ease(t3.r, 0.15, 0.46)) * still;
       // your hands are glued on: turn them and the board turns with them, exactly as much
       if (a.on && b.on && hypot(b.local.x - a.local.x, b.local.z - a.local.z) > 0.1) {
-        const t = atan2(b.local.z - a.local.z, b.local.x - a.local.x); let d = this.twist == null ? 0 : wrap(t - this.twist); this.twist = t; if (abs(d) > 0.6 || min(a.onT, b.onT) < 0.08) d = 0;
+        const t = atan2(b.local.z - a.local.z, b.local.x - a.local.x); let d = this.twist == null ? 0 : wrap(t - this.twist); this.twist = t; if (abs(d) > 0.6) d = 0;
+        const va = hypot(a.vel.x, a.vel.z), vb = hypot(b.vel.x, b.vel.z), fast = max(va, vb), slow = min(va, vb);
+        // a hand coming back from a push slides the last bit into place. That is not a turn: wait until it has settled
+        if (!this.twistOn) { const n = min(a.onT, b.onT); this.calmT = abs(d) < 0.9 * dt ? (this.calmT || 0) + dt : 0; this.twistOn = n > 0.1 && this.calmT > 0.07 || n > 0.5 || slow > 0.12 && slow > 0.5 * fast && a.vel.x * b.vel.x + a.vel.z * b.vel.z < -0.7 * va * vb; if (!this.twistOn) d = 0; }
+        // nor is one hand darting off to push while the other stays put: a turn moves both, or one of them slowly
+        d *= max(clamp((0.95 - fast) / 0.45, 0, 1), clamp(slow / max(fast, 1e-3) * 4 - 0.4, 0, 1)); if (max(a.vel.y, b.vel.y) > 0.7) d = 0;
         // small shakes of the hand are held back, real turns come through smoothly
         this.twistOwed = clamp((this.twistOwed || 0) + d, -1.5, 1.5); const o = this.twistOwed; d = sign(o) * max(0, abs(o) - 0.018) * (1 - exp(-dt * 16)); d = clamp(d, -4.5 * dt, 4.5 * dt); this.twistOwed -= d;
         if (!this.grind && d) { this.dir.applyAxisAngle(this.grounded ? this.ground : UP, -d); this.roomYaw = wrap(this.roomYaw - d); if (!this.grounded) this.spin -= d; }
-      } else { this.twist = null; this.twistOwed = 0; }
+      } else { this.twist = null; this.twistOwed = 0; this.twistOn = false; this.calmT = 0; }
     }
     // everything that turns you ends up here as one speed, with weight behind it: it builds up and dies away, it never jumps
     const v = this.speed, slowly = clamp((v - 0.3) / 1.1, 0, 1), most = (this.autoTurn ? mix(2.1, 1.75, slowly) : mix(1.3, 1.45, slowly)) * (v > 6 ? 6 / v * 0.6 + 0.4 : 1); let aimV = clamp(s, -1, 1) * most, slew = this.autoTurn ? 11 : 4.5;

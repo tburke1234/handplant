@@ -1,10 +1,12 @@
 // What the games look like: the other riders, names over their heads, race gates, blasters,
 // shots, and the boards of numbers. modes.js says what is true, this draws it.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, box, rod, ball } from './geo.js?v=8';
-import { sdf, normal } from './park.js?v=8';
-import { Avatar } from './avatar.js?v=8';
-import { GATES, GAMES } from './modes.js?v=8';
+import { INK, merge, box, rod, ball } from './geo.js?v=9';
+import { sdf, normal } from './park.js?v=9';
+import { Avatar } from './avatar.js?v=9';
+import { GATES, GAMES } from './modes.js?v=9';
+import { buildCourse } from './places.js?v=9';
+import { FINISH, POINTS } from './course.js?v=9';
 const V = THREE.Vector3, DISPLAY = '"Shrikhand", "Cooper Black", serif', BODY = '"Outfit", "Avenir Next", sans-serif', clamp = (v, a, b) => Math.max(a, Math.min(b, v)), UP = new V(0, 1, 0), Z = new V(0, 0, -1), A = new V(), B = new V(), C = new V(), N = new V(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
 export const LOOKS = [{ name: 'You', tint: INK.coral }, { fur: '#6b4630', face: '#f0c79a', helmet: '#4fb8b8', vest: '#f0553a', tint: '#4fb8b8' }, { fur: '#3b3f46', face: '#d9a77e', helmet: '#f5b02e', vest: '#4fb8b8', tint: '#f5b02e' }, { fur: '#4a5c3a', face: '#e8c49c', helmet: '#fff1dc', vest: '#d8567e', tint: '#ee7aa0' }];
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { c, g: c.getContext('2d'), t }; };
@@ -29,8 +31,10 @@ export class Stage {
 const pts = [[0, 0.13], [0.1, 0.01], [0.042, 0.01], [0.042, -0.11], [-0.042, -0.11], [-0.042, 0.01], [-0.1, 0.01]].map(q => new THREE.Vector2(...q)), sh = k => new THREE.ShapeGeometry(new THREE.Shape(pts.map(q => q.clone().multiplyScalar(k)))).rotateX(-Math.PI / 2); this.arrow = new THREE.Mesh(merge([col(sh(1.2).translate(0, -0.002, 0), INK.night), col(sh(1), INK.mustard)]), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthTest: false, transparent: true, side: THREE.DoubleSide })); this.arrow.renderOrder = 22; this.arrow.visible = false; scene.add(this.arrow);
     // the board of numbers in front of you in the headset
     const p = this.panel = canvas(1024, 420); this.sheet = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.615), flat(p.t, { depthTest: false })); this.sheet.position.set(0, 0.74, -2.1); this.sheet.rotation.x = 0.3; this.sheet.renderOrder = 21; this.sheet.visible = false; talk.add(this.sheet);
-    const k = this.menu = canvas(900, 860); this.card = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.433), flat(k.t, { depthTest: false })); this.card.position.set(0, 0.08, -1.5); this.card.renderOrder = 40; this.card.visible = false; talk.add(this.card);
+    const k = this.menu = canvas(900, 170 + Object.keys(GAMES).length * 124 + 70); this.card = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5 * k.c.height / 900), flat(k.t, { depthTest: false })); this.card.position.set(0, 0.08, -1.5); this.card.renderOrder = 40; this.card.visible = false; talk.add(this.card);
   }
+  // places that are only built the first time a game needs them
+  place(game, park) { if (game === 'obby' && !this.course) { this.course = buildCourse(park.sunDir, park.U.tCon.value, { lite: this.lite }); this.scene.add(this.course.root); } }
   async ready(n) { // the others are only made the first time a game needs them
     while (this.cast.length < n + 1) { const i = this.cast.length, look = LOOKS[i], c = { look, avatar: null }; this.cast.push(c); c.avatar = await Avatar.load(this.root, { ...look, plain: this.lite }); c.blob = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2), this.shade); c.blob.renderOrder = 1; this.root.add(c.blob); c.tag = canvas(256, 128); c.sign = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.5), flat(c.tag.t, { depthTest: false })); c.sign.renderOrder = 12; this.root.add(c.sign); }
   }
@@ -40,10 +44,11 @@ const pts = [[0, 0.13], [0.1, 0.01], [0.042, 0.01], [0.042, -0.11], [-0.042, -0.
   event(o, modes) {
     if (o.type === 'boom') { this.boom(o.p, LOOKS[o.r.i].tint, 1); this.burn.sparks(o.p, C.set(0, 1, 0), 16, 2.4, 1, o.p.y - 0.6); for (let i = 0; i < 4; i++) this.burn.puff(o.p, C.set((Math.random() - 0.5) * 1.6, Math.random() * 0.8, (Math.random() - 0.5) * 1.6), 0.16, 0.8); }
     else if (o.type === 'flash') this.boom(o.p, LOOKS[o.r.i].tint, 0.16); else if (o.type === 'tag') { this.boom(o.r.s.headW, INK.coral, 0.9); } else if (o.type === 'hit') o.r.you || this.boom(o.r.s.headW, INK.coral, 0.7); else if (o.type === 'gate') { const g = GATES[o.i]; for (const s of [-2.6, 2.6]) this.burn.sparks(C.set(g.x - g.fz * s, 3.1, g.z + g.fx * s), B.set(0, 1.5, 0), 14, 2, 1, 0); }
+    else if (o.type === 'point') { const p = POINTS[o.i]; for (const s of [-1, 1]) this.burn.sparks(C.set(p.x + Math.cos(p.yaw) * s * 2.2, p.y + 2.2, p.z - Math.sin(p.yaw) * s * 2.2), B.set(0, 1.4, 0), 14, 2, 1, p.y); } else if (o.type === 'finish') for (let i = 0; i < 5; i++) this.burn.sparks(C.set(FINISH.x + (i - 2) * 1.6, FINISH.y + 3.6, FINISH.z), B.set(0, 2.2, 0), 18, 3, 1, FINISH.y);
     else if (o.type === 'fx' && o.e.type === 'blink') this.boom(o.r.s.headW, INK.aqua, 0.8);
   }
   update(modes, dt, eye, probe, xrGun) {
-    this.t += dt; const on = modes.on; this.root.visible = on; for (const c of this.cast) if (c.guns) c.guns.forEach(g => { g.visible = on && modes.game === 'blast'; });
+    this.t += dt; this.course?.update(modes, this.t); const on = modes.on; this.root.visible = on; for (const c of this.cast) if (c.guns) c.guns.forEach(g => { g.visible = on && modes.game === 'blast'; });
     this.arrow.visible = on && !!modes.point && modes.phase === 'go'; if (!on) return;
     eye.getWorldPosition(A); (this.eyeAt ||= new V()).copy(A); eye.getWorldQuaternion(Q); modes.riders.forEach((r, i) => {
       const c = this.cast[i]; if (!c?.avatar) return; const s = r.s;
@@ -68,8 +73,8 @@ const pts = [[0, 0.13], [0.1, 0.01], [0.042, 0.01], [0.042, -0.11], [-0.042, -0.
     if (modes.clock) say(modes.clock, 512, 96, `96px ${DISPLAY}`, INK.white, 'center', 16); say(modes.goal, 512, 168, `700 54px ${BODY}`, INK.mustard, 'center'); const w = 1000 / rows.length; rows.forEach((r, i) => { const x = 12 + w * (i + 0.5); say(r.name, x, 262, `600 42px ${BODY}`, r.you ? INK.mustard : r.hot ? '#ff7355' : INK.cream, 'center', 10); say(r.val, x, 326, `700 56px ${BODY}`, r.you ? INK.mustard : INK.white, 'center', 12); }); t.needsUpdate = true;
   }
   picker(open, at) {
-    this.card.visible = open; if (!open || at === this.at) return; this.at = at; const { g, t } = this.menu, L = Object.values(GAMES); g.clearRect(0, 0, 900, 860); g.fillStyle = 'rgba(27,32,54,.95)'; round(g, 0, 0, 900, 860, 48); g.textAlign = 'left'; g.fillStyle = INK.cream; g.font = `76px ${DISPLAY}`; g.fillText('Pick a game', 50, 104);
-    const H = Math.min(150, 640 / L.length); L.forEach((k, i) => { const y = 140 + i * H, on = i === at; g.fillStyle = on ? INK.coral : 'rgba(255,241,220,.08)'; round(g, 34, y, 832, H - 14, 26); g.fillStyle = on ? '#2b0b04' : INK.cream; g.font = `700 50px ${BODY}`; g.fillText(k.name, 66, y + H * 0.41); g.font = `500 36px ${BODY}`; g.fillText(k.brief, 66, y + H * 0.41 + 48, 770); }); g.fillStyle = INK.mustard; g.font = `600 36px ${BODY}`; g.fillText('Left stick to choose, A or trigger to play', 50, 826); t.needsUpdate = true;
+    this.card.visible = open; if (!open || at === this.at) return; this.at = at; const { g, t } = this.menu, L = Object.values(GAMES); const all = this.menu.c.height; g.clearRect(0, 0, 900, all); g.fillStyle = 'rgba(27,32,54,.95)'; round(g, 0, 0, 900, all, 48); g.textAlign = 'left'; g.fillStyle = INK.cream; g.font = `76px ${DISPLAY}`; g.fillText('Pick a game', 50, 104);
+    const H = 124; L.forEach((k, i) => { const y = 140 + i * H, on = i === at; g.fillStyle = on ? INK.coral : 'rgba(255,241,220,.08)'; round(g, 34, y, 832, H - 14, 26); g.fillStyle = on ? '#2b0b04' : INK.cream; g.font = `700 50px ${BODY}`; g.fillText(k.name, 66, y + H * 0.41); g.font = `500 36px ${BODY}`; g.fillText(k.brief, 66, y + H * 0.41 + 48, 770); }); g.fillStyle = INK.mustard; g.font = `600 36px ${BODY}`; g.fillText('Left stick to choose, A or trigger to play', 50, all - 42); t.needsUpdate = true;
   }
 }
 const Q2 = new THREE.Quaternion();

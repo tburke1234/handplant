@@ -1,21 +1,21 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=8';
-import { INK } from './geo.js?v=8';
-import { Skater } from './skater.js?v=8';
-import { Driver } from './driver.js?v=8';
-import { Avatar } from './avatar.js?v=8';
-import { Hud } from './hud.js?v=8';
-import { Post } from './post.js?v=8';
-import { Sound } from './audio.js?v=8';
-import { Demo } from './demo.js?v=8';
-import { Burn } from './burn.js?v=8';
-import { Modes, GAMES } from './modes.js?v=8';
-import { Stage } from './stage.js?v=8';
-import { sdf } from './park.js?v=8';
-import { SELF } from './avatar.js?v=8';
-import { SPAWN } from './park.js?v=8';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=8';
+import { buildScene } from './scene.js?v=9';
+import { INK } from './geo.js?v=9';
+import { Skater } from './skater.js?v=9';
+import { Driver } from './driver.js?v=9';
+import { Avatar } from './avatar.js?v=9';
+import { Hud } from './hud.js?v=9';
+import { Post } from './post.js?v=9';
+import { Sound } from './audio.js?v=9';
+import { Demo } from './demo.js?v=9';
+import { Burn } from './burn.js?v=9';
+import { Modes, GAMES } from './modes.js?v=9';
+import { Stage } from './stage.js?v=9';
+import { sdf } from './park.js?v=9';
+import { SELF } from './avatar.js?v=9';
+import { SPAWN } from './park.js?v=9';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=9';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -40,7 +40,8 @@ const stage = new Stage(scene, talk, burn, avatar, headset), modes = new Modes(s
 let pick = store.get('pick'), firing = false, aimT = 0, armed = 0; if (!GAMES[pick]) pick = 'free';
 function choose(id) { pick = id; store.set('pick', id); for (const b of $('games').children) b.setAttribute('aria-checked', b.dataset.id === id); $('what').textContent = GAMES[id].what; }
 for (const [id, k] of Object.entries(GAMES)) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.id = id; b.textContent = k.name; b.onclick = () => choose(id); $('games').append(b); }
-async function begin(id) { firing = false; if (id !== 'free') await stage.ready(modes.count); if (mode === 'menu') return; armed = 0; modes.start(id); document.body.dataset.game = modes.game; if (id === 'free') { skater.score = 0; if (step > 5) step = 9; } }
+try { modes.records = JSON.parse(store.get('records')) || {}; } catch { /* nothing saved yet */ }
+async function begin(id) { firing = false; stage.place(id, park); if (/tag|blast|race/.test(id)) await stage.ready(modes.count); if (mode === 'menu') return; armed = 0; modes.start(id); document.body.dataset.game = modes.game; if (id === 'free') { skater.score = 0; if (step > 5) step = 9; } }
 // shooting: from the hand, to wherever you are looking or pointing, with a little help
 function shoot(from, dir, help) {
   let best = null, near = help; for (const r of modes.riders) if (r !== modes.you && !r.down) { tmp.copy(r.s.pos).lerp(r.s.headW, 0.6); const d = tmp.distanceTo(from); tmp.addScaledVector(r.s.vel, d / 26).sub(from).normalize(); const a = Math.acos(clamp(tmp.dot(dir), -1, 1)); if (a < near) { near = a; best = tmp.clone(); } } if (best) dir.copy(best);
@@ -52,7 +53,7 @@ function gunHand(dt) {
   modes.muzzle(y, tmp3); (y.aim ||= new THREE.Vector3()).copy(tmp2).addScaledVector(look2, Math.max(t, 3)).sub(tmp3).normalize(); if (firing && skater.hands[1].show.distanceTo(skater.headW) < 0.95) shoot(tmp3.clone(), y.aim.clone(), coarse ? 0.16 : 0.055);
 }
 function heard(o) {
-  if (o.type === 'say') { if (o.quiet && hud.fade > 0.5) return; say(o.big, o.small, o.tone || undefined); hush = 1.3; } else if (o.type === 'noise') { sound?.event({ type: o.name, power: o.power }); if (mode === 'xr' && /tag|hurt|gate|bump/.test(o.name)) for (const s of [-1, 1]) buzz(s, o.name === 'gate' ? 0.4 : 0.9, 90); if (o.name === 'hurt') kick = 1; } else if (o.type === 'far') sound?.event(o.e); else stage.event(o, modes);
+  if (o.type === 'record') return store.set('records', JSON.stringify(modes.records)); if (o.type === 'say') { if (o.quiet && hud.fade > 0.5) return; say(o.big, o.small, o.tone || undefined); hush = 1.3; } else if (o.type === 'noise') { sound?.event({ type: o.name, power: o.power }); if (mode === 'xr' && /tag|hurt|gate|bump/.test(o.name)) for (const s of [-1, 1]) buzz(s, o.name === 'gate' ? 0.4 : 0.9, 90); if (o.name === 'hurt') kick = 1; } else if (o.type === 'far') sound?.event(o.e); else stage.event(o, modes);
 }
 
 let hush = 0; const UP = new THREE.Vector3(0, 1, 0), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), look2 = new THREE.Vector3(), tmp = new THREE.Vector3(), look = new THREE.Vector3(), headFwd = new THREE.Vector3();

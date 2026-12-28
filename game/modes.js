@@ -1,11 +1,13 @@
 // The games: tag, blasters and the points race. Only the rules live here; stage.js draws them.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { sdf } from './park.js?v=8';
-import { Bot } from './bot.js?v=8';
-import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=8';
+import { sdf } from './park.js?v=9';
+import { Bot } from './bot.js?v=9';
+import { POINTS, FINISH, hitBy } from './course.js?v=9';
+import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=9';
 const { min, max, abs, hypot, random, atan2, ceil, floor, PI } = Math, clamp = (v, a, b) => max(a, min(b, v)), V = () => new Vector3(), UP = new Vector3(0, 1, 0), bell = () => (random() + random() + random() - 1.5) / 1.5;
 export const GAMES = {
   free: { name: 'Free skate', what: 'The whole park to yourself. Find every trick.', brief: 'The whole park to yourself' },
+  obby: { name: 'Obby', what: 'Nine obstacles high over the beach. Fall and you go back to the last checkpoint.', brief: 'Nine obstacles, beat your best time' },
   tag: { name: 'Tag', what: 'One rider is it. Get close to pass it on. Least time as it wins.', brief: 'Least time as it wins' },
   blast: { name: 'Blasters', what: 'Knock the others off their boards. First to 7 wins.', brief: 'First to 7 knock-offs wins' },
   race: { name: 'Points race', what: 'Three laps through the gates. Gates and tricks both score, highest points wins.', brief: 'Gates and tricks, highest points wins' },
@@ -15,29 +17,29 @@ export const GATES = [[22, 13], [6, 12.5], [-14, 14], [-15, 22], [4, 21.5], [17,
 const START = { tag: [[34, 14, 1.2], [48, 16, 1.4], [14, 12, -1.4], [40, 42, 0.2]], blast: [[34, 14, 1.2], [54, 40, 0.6], [4, 13, -1.5], [40, 42, 0.2]], race: [[29.2, 12.2, PI / 2], [29.2, 14, PI / 2], [30.8, 13.1, PI / 2], [30.8, 15, PI / 2]] };
 export const LAPS = 3, HITS = 3, FIRST_TO = 7, TAG_TIME = 120;
 const mid = (r, out) => out.copy(r.s.pos).lerp(r.s.headW, 0.62);
-const time = t => { t = max(0, ceil(t - 1e-6)); return `${floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }, C = V(), D = V(), E = V(), P = V();
+const time = t => { t = max(0, ceil(t - 1e-6)); return `${floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }, stamp = (t, n = 1) => `${floor(t / 60)}:${(n ? (floor(t * 10) / 10 % 60).toFixed(1) : String(floor(t % 60))).padStart(n ? 4 : 2, '0')}`, C = V(), D = V(), E = V(), P = V();
 
 export class Modes {
-  constructor(skater, { bots = 3, place } = {}) { this.you = { you: true, name: 'You', s: skater }; this.count = bots; this.place = place || (at => skater.reset(at)); this.game = 'free'; this.phase = 'off'; this.riders = [this.you]; this.shots = []; this.out = []; this.point = null; this.goal = ''; this.clock = ''; this.t = 0; }
+  constructor(skater, { bots = 3, place } = {}) { this.you = { you: true, name: 'You', s: skater }; this.count = bots; this.place = place || (at => skater.reset(at)); this.game = 'free'; this.phase = 'off'; this.riders = [this.you]; this.shots = []; this.out = []; this.point = null; this.goal = ''; this.clock = ''; this.t = 0; this.records = {}; this.moving = 0; }
   get on() { return this.game !== 'free'; }
   say(big, small, tone, quiet) { this.out.push({ type: 'say', big, small, tone, quiet }); }
   noise(name, power = 0.7) { this.out.push({ type: 'noise', name, power }); }
   start(game) {
-    this.game = GAMES[game] ? game : 'free'; this.shots.length = 0; this.point = null; this.goal = this.clock = ''; if (!this.on) { this.phase = 'off'; this.riders = [this.you]; return; } grid();
-    this.bots ||= NAMES.map(n => { const b = new Bot(n); return { name: n, bot: b, s: b.s }; }); this.riders = [this.you, ...this.bots.slice(0, this.count)];
-    this.riders.forEach((r, i) => { const [x, z, yaw] = START[game][i]; Object.assign(r, { i, time: 0, ko: 0, hits: HITS, shield: 0, cool: 0, gate: 0, lap: 0, pts: 0, done: 0, off: 0, thinkT: 0, aimT: 0, aimAt: null, down: false, immune: 0 }); if (r.bot) { r.bot.place(x, z, yaw); r.bot.show = 0.6; r.bot.waiting = true; r.bot.point = null; } else this.place({ x, z, yaw }); });
+    this.game = GAMES[game] ? game : 'free'; this.shots.length = 0; this.point = null; this.goal = this.clock = ''; if (!this.on) { this.phase = 'off'; this.riders = [this.you]; return; } const alone = game === 'obby'; if (!alone) grid(); Object.assign(this, { cp: 0, falls: 0, hurtT: 0 });
+    if (!alone) this.bots ||= NAMES.map(n => { const b = new Bot(n); return { name: n, bot: b, s: b.s }; }); this.riders = alone ? [this.you] : [this.you, ...this.bots.slice(0, this.count)];
+    this.riders.forEach((r, i) => { const [x, z, yaw, y = 0] = alone ? [POINTS[0].x, POINTS[0].z, POINTS[0].yaw, POINTS[0].y] : START[game][i]; Object.assign(r, { i, time: 0, ko: 0, hits: HITS, shield: 0, cool: 0, gate: 0, lap: 0, pts: 0, done: 0, off: 0, thinkT: 0, aimT: 0, aimAt: null, down: false, immune: 0 }); if (r.bot) { r.bot.place(x, z, yaw); r.bot.show = 0.6; r.bot.waiting = true; r.bot.point = null; } else this.place({ x, y, z, yaw }); });
     this.phase = 'count'; this.fell = false; this.since = 0; this.t = 0; this.beat = 4; this.end = null; this.it = null; this.finished = 0; if (game === 'tag') this.it = this.riders[1 + floor(random() * (this.riders.length - 1))];
   }
   stop() { this.start('free'); }
   // put someone who fell or pressed restart back on open ground nearby
-  respawn(r = this.you) { const p = r.s.pos, i = nearest(p.x, p.z), x = cx(i), z = cz(i); let yaw = r.s.yaw + (r.s.roomYaw || 0); if (this.game === 'race') { const g = GATES[r.gate]; yaw = atan2(-(g.x - x), -(g.z - z)); } r.bot ? r.bot.place(x, z, yaw) : this.place({ x, z, yaw }); }
-  rows() { const list = [...this.riders]; if (this.game === 'tag') list.sort((a, b) => a.time - b.time); else if (this.game === 'blast') list.sort((a, b) => b.ko - a.ko || b.hits - a.hits); else list.sort((a, b) => this.points(b) - this.points(a)); return list.map(r => ({ name: r.name, you: !!r.you, hot: r === this.it, val: this.game === 'tag' ? `${r.time.toFixed(0)} s` : this.game === 'blast' ? `${r.ko}` : this.points(r).toLocaleString('en') })); }
+  respawn(r = this.you) { if (this.game === 'obby') { const c = POINTS[this.cp]; this.fell = false; this.hurtT = 0; this.place({ x: c.x, y: c.y, z: c.z, yaw: c.yaw }); return; } const p = r.s.pos, i = nearest(p.x, p.z), x = cx(i), z = cz(i); let yaw = r.s.yaw + (r.s.roomYaw || 0); if (this.game === 'race') { const g = GATES[r.gate]; yaw = atan2(-(g.x - x), -(g.z - z)); } r.bot ? r.bot.place(x, z, yaw) : this.place({ x, z, yaw }); }
+  rows() { if (this.game === 'obby') return [{ name: 'Checkpoint', val: `${this.cp} of ${POINTS.length - 1}`, you: true }, { name: 'Falls', val: String(this.falls) }, { name: 'Best', val: this.records.obby ? stamp(this.records.obby) : 'None yet' }]; const list = [...this.riders]; if (this.game === 'tag') list.sort((a, b) => a.time - b.time); else if (this.game === 'blast') list.sort((a, b) => b.ko - a.ko || b.hits - a.hits); else list.sort((a, b) => this.points(b) - this.points(a)); return list.map(r => ({ name: r.name, you: !!r.you, hot: r === this.it, val: this.game === 'tag' ? `${r.time.toFixed(0)} s` : this.game === 'blast' ? `${r.ko}` : this.points(r).toLocaleString('en') })); }
   points(r) { return Math.round(r.pts + r.s.score); }
 
   update(dt) {
-    if (!this.on) return; const { riders } = this; this.t += dt; const hold = this.phase === 'count';
+    if (!this.on) return; const { riders } = this; this.moving += dt; this.t += dt; const hold = this.phase === 'count';
     for (const r of riders) if (r.bot) { if (hold) { r.s.vel.x = r.s.vel.z = 0; r.bot.d.drive = false; r.s.update(dt, r.bot.d.update(dt)); r.s.events.length = 0; } else for (const e of r.bot.update(dt)) this.hear(e, r); } else if (hold) { r.s.vel.x = r.s.vel.z = 0; }
-    if (hold) { const n = ceil(3 - this.t); if (n < this.beat) { this.beat = n; if (n > 0) { this.say(String(n), GAMES[this.game].name); this.noise('count'); } } if (this.t >= 3) { this.phase = 'go'; this.t = 0; for (const r of riders) { if (r.bot) r.bot.waiting = false; r.s.score = 0; } this.noise('go'); this.say('Go', this.game === 'tag' ? `${this.it.name} is it` : this.game === 'race' ? `${LAPS} laps, highest points wins` : `First to ${FIRST_TO}`, null); } this.goal = GAMES[this.game].name; this.clock = ''; return; }
+    if (hold) { const n = ceil(3 - this.t); if (n < this.beat) { this.beat = n; if (n > 0) { this.say(String(n), GAMES[this.game].name); this.noise('count'); } } if (this.t >= 3) { this.phase = 'go'; this.t = 0; for (const r of riders) { if (r.bot) r.bot.waiting = false; r.s.score = 0; } this.noise('go'); this.say('Go', this.game === 'tag' ? `${this.it.name} is it` : this.game === 'race' ? `${LAPS} laps, highest points wins` : this.game === 'obby' ? POINTS[0].tip : `First to ${FIRST_TO}`, null); } this.goal = GAMES[this.game].name; this.clock = ''; return; }
     if (this.phase === 'over') { this.clock = ''; this.goal = `Next round in ${ceil(max(0, 10 - this.t))}`; for (const r of riders) if (r.bot) { r.bot.pace = 3; if (hypot(r.s.pos.x - r.bot.goal.x, r.s.pos.z - r.bot.goal.z) < 2) this.wander(r); } this.fly(dt); if (this.t > 10) this.start(this.game); return; }
     // knocked off? your board comes back to you by itself
     const s = this.you.s; for (const e of s.events) if (e.type === 'bail') this.fell = true; else if (e.type === 'on') this.fell = false; if (this.fell && s.off && !s.tumble && !s.recall && s.offAge > 1.7) s.callBoard();
@@ -49,7 +51,18 @@ export class Modes {
   }
   hear(e, r) { const d = r.s.pos.distanceTo(this.you.s.pos); if (d < 12 && /^(pop|land|bail|grind|slap|clack)$/.test(e.type)) this.out.push({ type: 'far', e: { ...e, power: (e.power ?? 0.6) * 0.5 * (1 - d / 12) } }); this.out.push({ type: 'fx', e, r }); }
   wander(r) { const i = openCell(); r.bot.goal = { x: cx(i), z: cz(i) }; }
-  finish(best, small) { this.phase = 'over'; this.t = 0; this.point = null; for (const r of this.riders) if (r.bot) { r.bot.point = null; this.wander(r); } const won = best.you; this.say(won ? 'You win' : `${best.name} wins`, small, won ? '#f5b02e' : null); this.noise(won ? 'win' : 'lose'); this.end = best; }
+  finish(best, small, title) { this.phase = 'over'; this.t = 0; this.point = null; for (const r of this.riders) if (r.bot) { r.bot.point = null; this.wander(r); } const won = best.you; this.say(title || (won ? 'You win' : `${best.name} wins`), small, won ? '#f5b02e' : null); this.noise(won ? 'win' : 'lose'); this.end = best; }
+
+  // ------------------------------------------------------------ obby
+  obby(dt) {
+    const s = this.you.s, at = s.off ? s.headW : s.pos, feet = s.off ? at.y - 0.82 : at.y - 0.12, now = POINTS[this.cp]; this.clock = stamp(this.t, 0); this.goal = now.tip; this.hurtT -= dt;
+    // checkpoints: the next one, or one further on if you found a way to it
+    for (let i = POINTS.length - 1; i > this.cp; i--) { const c = POINTS[i]; if (abs(at.x - c.x) < c.r[0] && abs(at.z - c.z) < c.r[1] && feet > c.y - 0.3 && feet < c.y + 1.6) { this.cp = i; this.noise('gate'); this.out.push({ type: 'point', i }); this.say(`Checkpoint ${i}`, c.tip, '#f5b02e'); if (s.off && !s.tumble) s.callBoard(); break; } }
+    if (this.cp === POINTS.length - 1 && abs(at.x - FINISH.x) < 4 && at.z > FINISH.z - 5 && feet > FINISH.y - 0.4) { const t = this.t, old = this.records.obby, best = !old || t < old; if (best) { this.records.obby = t; this.out.push({ type: 'record' }); } this.out.push({ type: 'finish' }); return this.finish(this.you, `${stamp(t)}, ${this.falls} ${this.falls === 1 ? 'fall' : 'falls'}${best ? '. New best' : `. Best ${stamp(old)}`}`, 'Finished'); }
+    if (feet < POINTS[this.cp].low) { this.falls++; this.noise('hurt', 0.5); this.respawn(); this.say('You fell', this.cp ? `Back to checkpoint ${this.cp}` : 'Back to the start', '#f0553a'); return; }
+    if (this.hurtT <= 0 && !s.tumble && hitBy(mid(this.you, C), feet, this.moving, D)) { this.hurtT = 0.9; s.knock(D); this.noise('bump', 0.9); }
+    const g = POINTS[this.cp + 1] || FINISH, w = POINTS[this.cp].via; w && hypot(at.x - w[0], at.z - w[2]) > 2.4 && at.x < w[0] ? this.point = P.set(w[0], w[1] + 1, w[2]) : this.point = P.set(g.x, g.y + 1, g.z);
+  }
 
   // ------------------------------------------------------------ tag
   tag(dt) {
