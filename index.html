@@ -57,7 +57,7 @@ dd span{display:none}
 #rows{list-style:none;margin:0;padding:0;font-weight:600}
 #rows li{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
 #rows li.you{color:var(--mustard)}#rows li.hot{color:#ff8c72}
-[data-game=obby] #mode,[data-game=tag] #mode,[data-game=blast] #mode,[data-game=race] #mode{display:block}
+body[data-game]:not([data-game=free]) #mode{display:block}
 body:not([data-game=free]) :is(#score,#found,#duckn){display:none}
 #dot{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:50%;box-shadow:0 0 0 2.5px var(--cream),0 0 0 4px rgb(27 32 54/.7);display:none}
 [data-game=blast] #dot{display:block}
@@ -138,6 +138,6 @@ body:not([data-game=free]) :is(#score,#found,#duckn){display:none}
 <div id="book" role="dialog" aria-label="Trick list" hidden><div><header><h2>Tricks</h2><span id="bookn"></span><button id="bookx">Close</button></header><div id="list"></div></div></div>
 <noscript>Handplant needs JavaScript.</noscript>
 <script>for (const k of ['error', 'unhandledrejection']) addEventListener(k, () => { if (!document.body.classList.contains('ready')) document.getElementById('note').textContent = 'The park didn\u2019t load. Check your connection and reload. If it still won\u2019t start, try Chrome or update your browser.'; }, true);</script>
-<script type="module" src="game/main.js?v=9"></script>
+<script type="module" src="game/main.js?v=10"></script>
 </body>
 </html>

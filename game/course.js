@@ -6,12 +6,13 @@ export const COURSE = { x0: 4, x1: 72, z0: -124, z1: -44 };
 export const BLOCKS = [], DISCS = [], STICKS = [], RAILS2 = [], MARKS = [];      // MARKS: painted things, only to look at
 const THICK = 0.5, R = 0.03, solids = [];
 // a slab whose top runs from one point to another, w wide
-function slab(a, b, w, look = {}) {
+export function plank(a, b, w, look = {}) {
   const fx = b[0] - a[0], fy = b[1] - a[1], fz = b[2] - a[2], L = hypot(fx, fy, fz), H = hypot(fx, fz), F = [fx / L, fy / L, fz / L], S = [-fz / H, 0, fx / H], U = [S[1] * F[2] - S[2] * F[1], S[2] * F[0] - S[0] * F[2], S[0] * F[1] - S[1] * F[0]], h = look.thick || THICK, c = [0, 1, 2].map(i => (a[i] + b[i]) / 2 - U[i] * h / 2);
   const s = { a, b, w, L, F, S, U, c, h, half: [w / 2, h / 2, L / 2], c1: '#fff1dc', c2: '#f0553a', ...look }; const e = [0, 1, 2].map(i => abs(S[i]) * w / 2 + abs(U[i]) * h / 2 + abs(F[i]) * L / 2); s.box = [c[0] - e[0], c[0] + e[0], c[2] - e[2], c[2] + e[2]];
   s.d = (x, y, z) => { x -= c[0]; y -= c[1]; z -= c[2]; const qx = abs(x * S[0] + z * S[2]) - w / 2 + R, qy = abs(x * U[0] + y * U[1] + z * U[2]) - h / 2 + R, qz = abs(x * F[0] + y * F[1] + z * F[2]) - L / 2 + R, ox = max(qx, 0), oy = max(qy, 0), oz = max(qz, 0); return sqrt(ox * ox + oy * oy + oz * oz) + min(max(qx, qy, qz), 0) - R; };
-  BLOCKS.push(s); solids.push(s); return s;
+  return s;
 }
+const slab = (a, b, w, look) => { const s = plank(a, b, w, look); BLOCKS.push(s); solids.push(s); return s; };
 // a level pad, by its edges
 const pad = (x0, x1, z0, z1, y, look) => slab([(x0 + x1) / 2, y, z1], [(x0 + x1) / 2, y, z0], x1 - x0, { pad: true, ...look });
 // a ramp that eases in and out, from many short slabs

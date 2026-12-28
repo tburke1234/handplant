@@ -1,12 +1,15 @@
 // What the games look like: the other riders, names over their heads, race gates, blasters,
 // shots, and the boards of numbers. modes.js says what is true, this draws it.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, box, rod, ball } from './geo.js?v=9';
-import { sdf, normal } from './park.js?v=9';
-import { Avatar } from './avatar.js?v=9';
-import { GATES, GAMES } from './modes.js?v=9';
-import { buildCourse } from './places.js?v=9';
-import { FINISH, POINTS } from './course.js?v=9';
+import { INK, merge, box, rod, ball } from './geo.js?v=10';
+import { sdf, normal } from './park.js?v=10';
+import { Avatar } from './avatar.js?v=10';
+import { GATES, GAMES } from './modes.js?v=10';
+import { buildCourse } from './places.js?v=10';
+import { buildSnow } from './snow.js?v=10';
+import { FINISH2, midX, snowY } from './hill.js?v=10';
+import { load } from './scene.js?v=10';
+import { FINISH, POINTS } from './course.js?v=10';
 const V = THREE.Vector3, DISPLAY = '"Shrikhand", "Cooper Black", serif', BODY = '"Outfit", "Avenir Next", sans-serif', clamp = (v, a, b) => Math.max(a, Math.min(b, v)), UP = new V(0, 1, 0), Z = new V(0, 0, -1), A = new V(), B = new V(), C = new V(), N = new V(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
 export const LOOKS = [{ name: 'You', tint: INK.coral }, { fur: '#6b4630', face: '#f0c79a', helmet: '#4fb8b8', vest: '#f0553a', tint: '#4fb8b8' }, { fur: '#3b3f46', face: '#d9a77e', helmet: '#f5b02e', vest: '#4fb8b8', tint: '#f5b02e' }, { fur: '#4a5c3a', face: '#e8c49c', helmet: '#fff1dc', vest: '#d8567e', tint: '#ee7aa0' }];
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { c, g: c.getContext('2d'), t }; };
@@ -15,7 +18,7 @@ const round = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x
 
 export class Stage {
   constructor(scene, talk, burn, you, lite) {
-    this.scene = scene; this.burn = burn; this.lite = lite; this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root); this.cast = [{ avatar: you, look: LOOKS[0] }]; this.t = 0;
+    this.scene = scene; this.burn = burn; this.lite = lite; this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root); this.cast = [{ avatar: you, look: LOOKS[0] }]; this.t = 0; this.extra = []; this.away = false;
     // soft shadow under each of the others
     const s = canvas(64, 64), q = s.g.createRadialGradient(32, 32, 2, 32, 32, 31); q.addColorStop(0, 'rgba(10,8,18,.62)'); q.addColorStop(1, 'rgba(10,8,18,0)'); s.g.fillStyle = q; s.g.fillRect(0, 0, 64, 64); this.shade = flat(s.t, { color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -3 });
     // gates
@@ -34,25 +37,27 @@ const pts = [[0, 0.13], [0.1, 0.01], [0.042, 0.01], [0.042, -0.11], [-0.042, -0.
     const k = this.menu = canvas(900, 170 + Object.keys(GAMES).length * 124 + 70); this.card = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5 * k.c.height / 900), flat(k.t, { depthTest: false })); this.card.position.set(0, 0.08, -1.5); this.card.renderOrder = 40; this.card.visible = false; talk.add(this.card);
   }
   // places that are only built the first time a game needs them
-  place(game, park) { if (game === 'obby' && !this.course) { this.course = buildCourse(park.sunDir, park.U.tCon.value, { lite: this.lite }); this.scene.add(this.course.root); } }
+  async place(game, park) { this.park = park; if (game === 'snow' && !this.snow) { const map = await load('snow.jpg', { anisotropy: 4 }); this.snow ||= buildSnow(park.sunDir, park.U, map, { lite: this.lite }); if (!this.snow.root.parent) this.scene.add(this.snow.root); } if (game === 'obby' && !this.course) { this.course = buildCourse(park.sunDir, park.U.tCon.value, { lite: this.lite }); this.scene.add(this.course.root); } }
   async ready(n) { // the others are only made the first time a game needs them
-    while (this.cast.length < n + 1) { const i = this.cast.length, look = LOOKS[i], c = { look, avatar: null }; this.cast.push(c); c.avatar = await Avatar.load(this.root, { ...look, plain: this.lite }); c.blob = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2), this.shade); c.blob.renderOrder = 1; this.root.add(c.blob); c.tag = canvas(256, 128); c.sign = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.5), flat(c.tag.t, { depthTest: false })); c.sign.renderOrder = 12; this.root.add(c.sign); }
+    while (this.cast.length < n + 1) { const i = this.cast.length, look = LOOKS[i], c = { look, avatar: null }; this.cast.push(c); c.avatar = await Avatar.load(this.root, { ...look, plain: this.lite }); c.avatar.board.snow(!!this.away); c.blob = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2), this.shade); c.blob.renderOrder = 1; this.root.add(c.blob); c.tag = canvas(256, 128); c.sign = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.5), flat(c.tag.t, { depthTest: false })); c.sign.renderOrder = 12; this.root.add(c.sign); }
   }
+  hide() { return [...this.park.land, ...this.extra]; }
   gun(c, side) { c.guns ||= []; if (!c.guns[side]) { const g = c.guns[side] = new THREE.Mesh(this.gunGeo(c.look.tint), this.gunMat); c.avatar.group.add(g); } return c.guns[side]; }
   boom(p, tint, size = 1) { if (this.eyeAt) size = Math.min(size, p.distanceTo(this.eyeAt) * 0.34); const m = this.booms[this.nb++ % this.booms.length]; m.position.copy(p); m.material.color.set(tint).multiplyScalar(2.2); m.life = 1; m.size = size; m.visible = true; }
   // hear what happened this frame
   event(o, modes) {
+    if (o.type === 'boost') for (const s of [-1, 1]) this.burn.sparks(C.set(o.g.x + Math.cos(o.g.yaw) * s * 2.1, o.g.y + 1.8, o.g.z - Math.sin(o.g.yaw) * s * 2.1), B.set(0, 1.4, 0), 10, 2, 1, o.g.y); if (o.type === 'finish2') for (let i = 0; i < 5; i++) this.burn.sparks(C.set(midX(-FINISH2.s) + (i - 2) * 1.8, snowY(midX(-FINISH2.s), -FINISH2.s) + 4.6, -FINISH2.s), B.set(0, 2.2, 0), 18, 3, 1, snowY(midX(-FINISH2.s), -FINISH2.s));
     if (o.type === 'boom') { this.boom(o.p, LOOKS[o.r.i].tint, 1); this.burn.sparks(o.p, C.set(0, 1, 0), 16, 2.4, 1, o.p.y - 0.6); for (let i = 0; i < 4; i++) this.burn.puff(o.p, C.set((Math.random() - 0.5) * 1.6, Math.random() * 0.8, (Math.random() - 0.5) * 1.6), 0.16, 0.8); }
     else if (o.type === 'flash') this.boom(o.p, LOOKS[o.r.i].tint, 0.16); else if (o.type === 'tag') { this.boom(o.r.s.headW, INK.coral, 0.9); } else if (o.type === 'hit') o.r.you || this.boom(o.r.s.headW, INK.coral, 0.7); else if (o.type === 'gate') { const g = GATES[o.i]; for (const s of [-2.6, 2.6]) this.burn.sparks(C.set(g.x - g.fz * s, 3.1, g.z + g.fx * s), B.set(0, 1.5, 0), 14, 2, 1, 0); }
     else if (o.type === 'point') { const p = POINTS[o.i]; for (const s of [-1, 1]) this.burn.sparks(C.set(p.x + Math.cos(p.yaw) * s * 2.2, p.y + 2.2, p.z - Math.sin(p.yaw) * s * 2.2), B.set(0, 1.4, 0), 14, 2, 1, p.y); } else if (o.type === 'finish') for (let i = 0; i < 5; i++) this.burn.sparks(C.set(FINISH.x + (i - 2) * 1.6, FINISH.y + 3.6, FINISH.z), B.set(0, 2.2, 0), 18, 3, 1, FINISH.y);
     else if (o.type === 'fx' && o.e.type === 'blink') this.boom(o.r.s.headW, INK.aqua, 0.8);
   }
   update(modes, dt, eye, probe, xrGun) {
-    this.t += dt; this.course?.update(modes, this.t); const on = modes.on; this.root.visible = on; for (const c of this.cast) if (c.guns) c.guns.forEach(g => { g.visible = on && modes.game === 'blast'; });
+    this.t += dt; this.course?.update(modes, this.t); this.snow?.update(modes, this.t, eye); const away = !!this.snow?.root.visible; if (this.away !== away) { this.away = away; for (const o of this.hide()) o.visible = !away; for (const c of this.cast) c.avatar?.board.snow(away); } const on = modes.on; this.root.visible = on; for (const c of this.cast) if (c.guns) c.guns.forEach(g => { g.visible = on && modes.game === 'blast'; });
     this.arrow.visible = on && !!modes.point && modes.phase === 'go'; if (!on) return;
     eye.getWorldPosition(A); (this.eyeAt ||= new V()).copy(A); eye.getWorldQuaternion(Q); modes.riders.forEach((r, i) => {
       const c = this.cast[i]; if (!c?.avatar) return; const s = r.s;
-      if (i) { c.at = probe(s.pos.x, s.pos.z, c.at || { sun: 1, sky: 0.4 }); c.avatar.group.visible = true; c.avatar.update(s, dt, c.at);
+      if (i) { c.at = probe(s.pos.x, s.pos.z, c.at || { sun: 1, sky: 0.4 }); c.avatar.group.visible = true; c.avatar.update(s, dt, c.at); if (away) this.burn.carve(s, dt, c.trail ||= {});
         C.copy(s.off ? s.headW : s.pos); let y = C.y; for (let k = 0; k < 10; k++) { const d = sdf(C.x, y, C.z); if (d < 0.01) break; y -= d; } c.blob.visible = C.y - y < 4; const k = clamp(1 - (C.y - y) / 4, 0.2, 1); normal(sdf, N.set(C.x, y + 0.02, C.z), B); c.blob.position.set(C.x, y, C.z).addScaledVector(B, 0.012); c.blob.quaternion.setFromUnitVectors(UP, B); c.blob.scale.setScalar(0.6 + 0.5 * k);
         const hot = r === modes.it, txt = `${r.name}|${hot ? 1 : 0}|${modes.game === 'blast' ? r.hits + (r.shield > 0 ? 's' : '') : ''}`; if (txt !== c.txt) { c.txt = txt; const { g, t } = c.tag; g.clearRect(0, 0, 256, 128); g.textAlign = 'center'; g.font = `700 42px ${BODY}`; g.lineWidth = 9; g.lineJoin = 'round'; g.strokeStyle = 'rgba(27,32,54,.9)'; const n = hot ? `${r.name} is it` : r.name; g.strokeText(n, 128, 50); g.fillStyle = hot ? '#ff7355' : INK.white; g.fillText(n, 128, 50); if (modes.game === 'blast') for (let h = 0; h < 3; h++) { g.fillStyle = 'rgba(27,32,54,.85)'; round(g, 74 + h * 38, 66, 32, 16, 8); if (h < r.hits) { g.fillStyle = r.shield > 0 ? INK.aqua : INK.mustard; round(g, 77 + h * 38, 69, 26, 10, 5); } } if (hot) { g.fillStyle = '#ff7355'; g.beginPath(); g.moveTo(108, 72); g.lineTo(148, 72); g.lineTo(128, 100); g.fill(); } t.needsUpdate = true; }
         c.sign.position.copy(s.headW).addScaledVector(UP, 0.42); const d = c.sign.position.distanceTo(A), w = clamp(d * 0.135, 0.8, 5) * (hot ? 1.2 : 1); c.sign.scale.setScalar(w); c.sign.position.y += w * 0.12; c.sign.quaternion.copy(Q); c.sign.material.opacity = hot ? 1 : clamp(1.6 - d / 30, 0.35, 1); }

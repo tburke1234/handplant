@@ -1,4 +1,4 @@
 { "name": "handplant", "version": "1.0.0", "private": true, "type": "module",
   "description": "A hand-powered VR skateboarding game for the browser (WebXR)",
-  "scripts": { "start": "python3 -m http.server 8080", "test": "node tools/test-physics.mjs" },
+  "scripts": { "start": "python3 -m http.server 8080", "test": "node tools/test-physics.mjs && node tools/test-body.mjs && node tools/test-modes.mjs && node tools/test-course.mjs && node tools/test-snow.mjs" },
   "devDependencies": { "iwer": "2.1.1", "three": "0.180.0" } }

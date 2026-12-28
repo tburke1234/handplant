@@ -1,15 +1,16 @@
 // The park at sunset. Light was ray-traced ahead of time (tools/art) and is only
 // looked up here, which is why it can look like this and still run in a headset.
 import * as THREE from '../vendor/three.module.min.js';
-import { AREA, RAILS, LEAVES, TREES, JUNGLE, HOUSES, WALLS, sdf, railPoint } from './park.js?v=9';
-import { buildPark, buildOutside, PALMS, LAMPS, SUN_DIR } from './world.js?v=9';
-import { INK, merge, tint, box, rod, ball, words } from './geo.js?v=9';
+import { AREA, RAILS, LEAVES, TREES, JUNGLE, HOUSES, WALLS, sdf, railPoint } from './park.js?v=10';
+import { buildPark, buildOutside, PALMS, LAMPS, SUN_DIR } from './world.js?v=10';
+import { INK, merge, tint, box, rod, ball, words } from './geo.js?v=10';
+import { sunlit, snowY } from './hill.js?v=10';
 export { INK };
 const V = THREE.Vector3, SUN = new V(...SUN_DIR);
 
 const SKY = `uniform sampler2D tSky; vec3 skyAt(vec3 d){ float row=(.5-asin(clamp(d.y,-1.,1.))/3.14159265)*1.861818; vec3 e=pow(texture2D(tSky,vec2(atan(d.z,d.x)/6.2831853+.5,1.-min(row,.996))).rgb,vec3(2.2)); return e/(1.-min(e,vec3(.962))); }`;
-const load = (url, o = {}) => new Promise((ok, no) => new THREE.TextureLoader().load(new URL('../assets/' + url + '?v=9', import.meta.url).href, t => { Object.assign(t, { colorSpace: THREE.NoColorSpace, ...o }); ok(t); }, undefined, no));
-export const bytes = url => fetch(new URL('../assets/' + url + '?v=9', import.meta.url)).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.arrayBuffer(); });
+export const load = (url, o = {}) => new Promise((ok, no) => new THREE.TextureLoader().load(new URL('../assets/' + url + '?v=10', import.meta.url).href, t => { Object.assign(t, { colorSpace: THREE.NoColorSpace, ...o }); ok(t); }, undefined, no));
+export const bytes = url => fetch(new URL('../assets/' + url + '?v=10', import.meta.url)).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.arrayBuffer(); });
 
 // the band of sky just over the horizon, blurred: far sand fades into it
 function horizon(sky) { const c = document.createElement('canvas'), w = sky.image.width; c.width = 64; c.height = 1; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; const a = document.createElement('canvas'); a.width = 256; a.height = 8; a.getContext('2d').drawImage(sky.image, 0, sky.image.height * 0.915, w, sky.image.height * 0.012, 0, 0, 256, 8); g.filter = 'blur(1px)'; g.drawImage(a, 0, 0, 64, 1); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; }
@@ -138,9 +139,10 @@ export async function buildScene(scene, renderer, { shadow = 1024, lite = false 
   for (const { p: w } of WALLS) { const o = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 1.73).rotateY(w[3] > 0 ? Math.PI : 0), paint); o.position.set(w[0], 2.2, w[1] - w[3] * 0.006); scene.add(o); }
   const SIGNS = [['Juice', '#f0553a'], ['Wax & Wheels', '#123a4a'], ['Duck Club', '#f5b02e']], shops = words(1024, 384, (g, w, h) => SIGNS.forEach(([t, col], i) => { g.fillStyle = '#fff1dc'; g.fillRect(0, i * 128 + 2, w, 124); script(g, t, w / 2, i * 128 + 68, 88, col); }));
   const board_ = new THREE.MeshStandardMaterial({ map: shops.t, roughness: 0.6 }); SIGNS.forEach((_, i) => { const [x0, x1, z0, , h] = HOUSES[i], g = new THREE.PlaneGeometry(3, 0.375).rotateY(Math.PI), uv = g.attributes.uv; for (let k = 0; k < 4; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / 3); const o = new THREE.Mesh(g, board_); o.position.set((x0 + x1) / 2, h * 0.52 + 0.36, z0 - 0.02); scene.add(o); });
+  const land = scene.children.filter(o => o.isMesh && o !== dome);      // the whole park, so another place can stand in for it
   // ---- ducks
   const duckGeo = duckGeometry(), duckMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.2 }); const ducks = n => Array.from({ length: n }, () => { const m = new THREE.Mesh(duckGeo, duckMat); scene.add(m); return m; });
-  const probe = makeProbe(light, sunMap), at_ = { sun: 1, sky: 0.4 }, open = probe(30, 18, {}), shadeAt = (x, z, out) => { if (z < -40 || x > 150) { out.sun = 1; out.sky = open.sky; return out; } return probe(x, z, out); };      // out in the open there is nothing baked
+  const probe = makeProbe(light, sunMap), at_ = { sun: 1, sky: 0.4 }, open = probe(30, 18, {}), shadeAt = (x, z, out) => { if (z < -40 || x > 150) { out.sun = x > 150 ? sunlit(x, snowY(x, z) + 0.6, z, SUN) : 1; out.sky = open.sky * (x > 150 ? 1.3 : 1); return out; } return probe(x, z, out); };      // out in the open there is nothing baked
   const follow = (p, dt) => { sun.target.position.copy(p); sun.position.copy(p).addScaledVector(SUN, 17); sun.target.updateMatrixWorld(); shadeAt(p.x, p.z, at_); U.uRider.value.set(p.x, p.y - 0.12, p.z, 1); wind.value += dt; return at_; };
-  return { sun, ducks, follow, U, probe: (x, z, out) => shadeAt(x, z, out), sunDir: SUN, lettering: () => { mural.paint(); shops.paint(); }, board: { x: 45, y: 4.3, z: -17.25, w: 7.2, h: 2.4, turn: 0 } };
+  return { sun, land, ducks, follow, U, probe: (x, z, out) => shadeAt(x, z, out), sunDir: SUN, lettering: () => { mural.paint(); shops.paint(); }, board: { x: 45, y: 4.3, z: -17.25, w: 7.2, h: 2.4, turn: 0 } };
 }

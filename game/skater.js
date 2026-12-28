@@ -3,9 +3,9 @@
 // It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
 // so a headset, a phone and the demo rider all ride the same board.
 import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=9';
-import { Loose } from './loose.js?v=9'; import { Foot, WALK } from './foot.js?v=9';
-import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=9';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=10';
+import { Loose } from './loose.js?v=10'; import { Foot, WALK } from './foot.js?v=10';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=10';
 
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -17,6 +17,7 @@ export const TUNE = {
   maxRoll: 11, drag: 0.045, wind: 0.0045, air: 0.004,
   pushGain: 1.8,        // roll speed earned per m/s of hand sweep
   pushKeep: 0.66,       // share of current speed that every push adds to
+  top: 12,              // never faster than this
   pop: 1.05,            // both hands stamping the deck this fast = pop
 };
 
@@ -169,7 +170,7 @@ export class Skater {
   // shoved by something: a blast, another rider
   knock(v) {
     if (this.off) { this.foot.v.add(v); return; } if (this.grind) this.leaveGrind(); this.plant = null; if (this.grounded && v.y > 0.9) { this.takeoff(); this.grounded = false; this.popT = 0; this.airT = 0.04; this.pos.y += 0.02; }
-    this.vel.add(v); if (this.vel.length() > 12) this.vel.setLength(12); this.emit('bump', { power: clamp(v.length() / 6, 0.2, 1) });
+    this.vel.add(v); if (this.vel.length() > TUNE.top) this.vel.setLength(TUNE.top); this.emit('bump', { power: clamp(v.length() / 6, 0.2, 1) });
   }
 
   // ------------------------------------------------------------ tilting
@@ -385,7 +386,7 @@ export class Skater {
     this.slow((TUNE.drag + TUNE.wind * v * v) * dt * (v < 0.35 && this.ground.y > 0.98 ? 2.5 : 1));
     if (this.braking) this.slow((sl ? 4.6 : 6) * dt); this.slide = sl ? (this.slide || sign(this.steer) || 1) : 0; this.slideT = sl ? this.slideT + dt : 0;
     if (this.ground.y < 0.95 && v > 0.5 && this.pump > 0.15) this.vel.multiplyScalar(1 + this.pump * 0.5 * dt);
-    v = this.vel.length(); if (v > 12) this.vel.setLength(12);
+    v = this.vel.length(); if (v > TUNE.top) this.vel.setLength(max(TUNE.top, v - 10 * dt));
     const turn = -(this.turnV || 0) * dt; if (abs(turn) > 1e-5) { // wheels, board and view turn together, by the same amount
       this.dir.applyAxisAngle(this.ground, turn); this.vel.applyAxisAngle(this.ground, turn); const flat = turn * clamp(this.ground.y, 0, 1); this.yaw = wrap(this.yaw + flat); this.turned += flat; if (v < 0.8) this.pivot += abs(turn);
     }

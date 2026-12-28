@@ -47,9 +47,10 @@ export class Sound {
     }
   }
   squeak(t, k = 1, v = 0.3) { const o = this.c.createOscillator(), o2 = this.c.createOscillator(), fl = this.c.createBiquadFilter(), g = this.c.createGain(); o.type = 'sawtooth'; o2.type = 'square'; for (const x of [o, o2]) { x.frequency.setValueAtTime(420 * k, t); x.frequency.exponentialRampToValueAtTime(980 * k, t + 0.045); x.frequency.exponentialRampToValueAtTime(560 * k, t + 0.13); x.connect(fl); x.start(t); x.stop(t + 0.18); } fl.type = 'bandpass'; fl.frequency.value = 1500 * k; fl.Q.value = 2.2; this.env(g, t, 0.01, v, 0.13); fl.connect(g).connect(this.out); }
-  ride(s, t = this.c.currentTime) {
+  ride(s, snow = false, t = this.c.currentTime) {
     const set = (p, v) => p.setTargetAtTime(v, t, 0.03), v = s.speed, r = s.grounded ? Math.min(v / 7, 1) : 0, g = s.grind && !s.grind.stall ? 1 : 0;
-    set(this.rollA.g.gain, r * 0.55); set(this.rollA.fl.frequency, 160 + v * 70); set(this.rollB.g.gain, r * r * 0.24); set(this.rollB.fl.frequency, 600 + v * 130);
+    if (snow) { const e = Math.min(1, v / 14), c = Math.min(1, Math.abs(s.turnV || 0) * 0.5) * r; set(this.rollA.g.gain, r * 0.12); set(this.rollA.fl.frequency, 240 + v * 30); set(this.rollB.g.gain, r * (0.1 + 0.16 * e + 0.3 * c)); set(this.rollB.fl.frequency, 1700 + v * 90 - c * 500); }      // a soft hiss, louder when you carve
+    else { set(this.rollA.g.gain, r * 0.55); set(this.rollA.fl.frequency, 160 + v * 70); set(this.rollB.g.gain, r * r * 0.24); set(this.rollB.fl.frequency, 600 + v * 130); }
     set(this.wind.g.gain, Math.min(v / 10, 1) ** 2 * 0.12); set(this.grindA.g.gain, g * 0.5); set(this.grindB.g.gain, g * 0.22); set(this.grindA.fl.frequency, 1700 + v * 180);
     const sc = s.slide ? 1.6 * Math.min(v / 5, 1) : s.hands.some(h => h.touch && !h.push) && v > 0.8 && !s.grind ? Math.min(v / 5, 1) : 0; set(this.scrape.g.gain, sc * 0.2);
   }

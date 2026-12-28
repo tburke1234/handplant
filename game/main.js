@@ -1,21 +1,21 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=9';
-import { INK } from './geo.js?v=9';
-import { Skater } from './skater.js?v=9';
-import { Driver } from './driver.js?v=9';
-import { Avatar } from './avatar.js?v=9';
-import { Hud } from './hud.js?v=9';
-import { Post } from './post.js?v=9';
-import { Sound } from './audio.js?v=9';
-import { Demo } from './demo.js?v=9';
-import { Burn } from './burn.js?v=9';
-import { Modes, GAMES } from './modes.js?v=9';
-import { Stage } from './stage.js?v=9';
-import { sdf } from './park.js?v=9';
-import { SELF } from './avatar.js?v=9';
-import { SPAWN } from './park.js?v=9';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=9';
+import { buildScene } from './scene.js?v=10';
+import { INK } from './geo.js?v=10';
+import { Skater } from './skater.js?v=10';
+import { Driver } from './driver.js?v=10';
+import { Avatar } from './avatar.js?v=10';
+import { Hud } from './hud.js?v=10';
+import { Post } from './post.js?v=10';
+import { Sound } from './audio.js?v=10';
+import { Demo } from './demo.js?v=10';
+import { Burn } from './burn.js?v=10';
+import { Modes, GAMES } from './modes.js?v=10';
+import { Stage } from './stage.js?v=10';
+import { sdf } from './park.js?v=10';
+import { SELF } from './avatar.js?v=10';
+import { SPAWN } from './park.js?v=10';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=10';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -36,12 +36,12 @@ vignette.position.z = -0.3; vignette.renderOrder = 30; vignette.visible = false;
 
 const burn = new Burn(scene, headset || coarse);
 // ---------------------------------------------------------------- the games
-const stage = new Stage(scene, talk, burn, avatar, headset), modes = new Modes(skater, { bots: headset ? 2 : 3, place: at => { skater.reset(at); driver.turnWant = 0; driver.pitch = Math.max(driver.pitch, -0.42); camFresh = true; if (mode === 'xr' && xr.ready) stand(true, at.yaw); } });
+const stage = new Stage(scene, talk, burn, avatar, headset), modes = new Modes(skater, { bots: headset ? 2 : 3, place: at => { skater.reset(at); driver.turnWant = 0; driver.pitch = Math.max(driver.pitch, -0.42); camFresh = true; if (mode === 'xr' && xr.ready) stand(true, at.yaw); } }); stage.extra.push(hud.root, ...ducks);
 let pick = store.get('pick'), firing = false, aimT = 0, armed = 0; if (!GAMES[pick]) pick = 'free';
 function choose(id) { pick = id; store.set('pick', id); for (const b of $('games').children) b.setAttribute('aria-checked', b.dataset.id === id); $('what').textContent = GAMES[id].what; }
 for (const [id, k] of Object.entries(GAMES)) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.id = id; b.textContent = k.name; b.onclick = () => choose(id); $('games').append(b); }
 try { modes.records = JSON.parse(store.get('records')) || {}; } catch { /* nothing saved yet */ }
-async function begin(id) { firing = false; stage.place(id, park); if (/tag|blast|race/.test(id)) await stage.ready(modes.count); if (mode === 'menu') return; armed = 0; modes.start(id); document.body.dataset.game = modes.game; if (id === 'free') { skater.score = 0; if (step > 5) step = 9; } }
+async function begin(id) { firing = false; await stage.place(id, park); if (/tag|blast|race|snow/.test(id)) await stage.ready(modes.count); if (mode === 'menu') return; armed = 0; modes.start(id); document.body.dataset.game = modes.game; if (id === 'free') { skater.score = 0; if (step > 5) step = 9; } }
 // shooting: from the hand, to wherever you are looking or pointing, with a little help
 function shoot(from, dir, help) {
   let best = null, near = help; for (const r of modes.riders) if (r !== modes.you && !r.down) { tmp.copy(r.s.pos).lerp(r.s.headW, 0.6); const d = tmp.distanceTo(from); tmp.addScaledVector(r.s.vel, d / 26).sub(from).normalize(); const a = Math.acos(clamp(tmp.dot(dir), -1, 1)); if (a < near) { near = a; best = tmp.clone(); } } if (best) dir.copy(best);
@@ -68,13 +68,14 @@ $('bookb').onclick = () => openBook(true); $('bookx').onclick = () => openBook(f
 
 // ---------------------------------------------------------------- learning by doing
 const LESSON = {
-  xr: ['Touch the board and your hands lock on.\nReach one down beside it and push', 'Press A or X to jump,\nor lift a hand and hit the tail', 'In the air, hold a trigger and flick,\nor tip the board over with your hands', 'Tip or twist the board\nwith your hands to turn', 'Press B or Y to get off,\nthen climb with your hands', 'Click the left stick\nto play tag, blasters or a race'],
-  keys: ['Hold a mouse button and swing the mouse back to push', 'Press Space to jump', 'In the air, hold a mouse button and flick to flip the board', 'Look where you want to go', 'Press B to get off, then swing the mouse to run and climb', 'Press Esc to play tag, blasters or a race'],
-  touch: ['Push the left stick up to go', 'Hold Jump, then let go', 'In the air, swipe on Jump to flip the board', 'Steer with the left stick. Drag anywhere to look', 'Tap Get off to run and climb', 'Tap Menu to play tag, blasters or a race'],
+  xr: ['Touch the board and your hands lock on.\nReach one down beside it and push', 'Press A or X to jump,\nor lift a hand and hit the tail', 'In the air, hold a trigger and flick,\nor tip the board over with your hands', 'Tip or twist the board\nwith your hands to turn', 'Press B or Y to get off,\nthen climb with your hands', 'Click the left stick\nto play the other games'],
+  keys: ['Hold a mouse button and swing the mouse back to push', 'Press Space to jump', 'In the air, hold a mouse button and flick to flip the board', 'Look where you want to go', 'Press B to get off, then swing the mouse to run and climb', 'Press Esc to play the other games'],
+  touch: ['Push the left stick up to go', 'Hold Jump, then let go', 'In the air, swipe on Jump to flip the board', 'Steer with the left stick. Drag anywhere to look', 'Tap Get off to run and climb', 'Tap Menu to play the other games'],
 };
 let step = 0, pushes = 0, turnT = 0;
 const SHOOT = { xr: 'Point a hand and pull the trigger to shoot', keys: 'Right mouse button shoots. Push with the left', touch: 'Tap Shoot to fire where you look' };
-const lesson = () => mode === 'menu' ? '' : modes.on ? modes.game === 'blast' && armed < 3 ? SHOOT[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? mode === 'xr' ? 'Press B or Y to call your board' : coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
+const RIDE = { xr: 'Push the snow with a hand to go.\nTip or twist the board to turn', keys: 'Hold a mouse button and swing back to push. Look where you want to go', touch: 'Left stick: up to push, sideways to turn' };
+const lesson = () => mode === 'menu' ? '' : modes.on ? modes.game === 'blast' && armed < 3 ? SHOOT[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'snow' && modes.you.far < 30 && !modes.you.done ? RIDE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? mode === 'xr' ? 'Press B or Y to call your board' : coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
 function learn(e, dt) {
   if (modes.on) return; if (step === 5 && (turnT += dt) > 12) step = 6;
   if (step === 0 && skater.hands.some(h => h.pushing > 0.14)) { pushes += dt * 3; if (pushes > 1) step = 1; }
@@ -223,7 +224,7 @@ export function tick(dt, frame) {
   clock += dt;
   if (mode === 'menu') demo.update(dt); else if (mode === 'play') { readKeys(dt); skater.update(dt, driver.update(dt)); } else { const input = readHeadset(frame, dt); if (input) skater.update(dt, input); }
   if (modes.on && mode !== 'menu') { if (mode === 'play') gunHand(dt); modes.update(dt); for (const o of modes.out.splice(0)) heard(o); } hush -= dt; const events = skater.events.splice(0); handle(events); if (mode !== 'menu') learn(events, dt); if (skater.best > best) { best = skater.best; store.set('best', best); }
-  avatar.update(skater, dt, park.follow(skater.pos, dt)); for (const e of events) burn.event(e, skater); burn.update(skater, dt); if (mode === 'xr') { eye.position.copy(xr.head.p); eye.quaternion.copy(xr.head.q); } hud.board(skater, best, found.size, dt); hud.setTip(mode === 'xr' && xr.list == null ? lesson() : ''); hud.tick(dt);
+  avatar.update(skater, dt, park.follow(skater.pos, dt)); burn.snow = modes.on && modes.game === 'snow'; for (const e of events) burn.event(e, skater); burn.update(skater, dt); if (mode === 'xr') { eye.position.copy(xr.head.p); eye.quaternion.copy(xr.head.q); } hud.board(skater, best, found.size, dt); hud.setTip(mode === 'xr' && xr.list == null ? lesson() : ''); hud.tick(dt);
   skater.ducks.forEach((k, i) => { const m = ducks[i]; m.position.copy(k.pos); if (!k.hit) { m.position.y += Math.sin(clock * 2 + i) * 0.035; m.rotation.set(0, clock * 0.7 + i, 0); } else { m.rotation.x += dt * k.vel.length() * 1.5; m.rotation.y += dt * 2; } });
   rig.position.copy(skater.rig); rig.rotation.y = skater.yaw; rig.updateMatrixWorld(true); stage.update(modes, dt, eye, park.probe, mode === 'xr' ? xr.gun : null); stage.board(modes, mode === 'xr' && xr.list == null); stage.picker(mode === 'xr' && xr.list != null, xr.list);
   if (mode === 'xr') {
@@ -232,7 +233,7 @@ export function tick(dt, frame) {
     if (mode === 'menu') demoCam(dt); else eyeCam(dt);
     if (mode === 'play') { const c = skater.combo, t = lesson(); text('score', skater.score.toLocaleString('en')); text('duckn', `${skater.duckCount} of ${skater.ducks.length} ducks`); text('found', `${found.size} of ${TOTAL} tricks`); text('combo', c.open ? `${Math.round(c.pts)} × ${Math.min(12, c.names.length)}` : ''); text('tip', t || (!coarse && !locked() && document.pointerLockElement !== undefined && step < 1 ? 'Click to use your hands' : '')); text('offb', skater.off ? 'Get on' : 'Get off'); if (modes.on) { text('clock', modes.clock); text('goal', modes.goal); const R = modes.rows(), k = R.map(r => r.name + r.val + r.hot).join('|'); if (seen.rows !== k) { seen.rows = k; $('rows').innerHTML = R.map(r => `<li class="${r.you ? 'you' : r.hot ? 'hot' : ''}"><span>${r.name}</span><span>${r.val}</span></li>`).join(''); } } if (document.body.dataset.foot !== String(skater.off)) document.body.dataset.foot = skater.off; }
   }
-  if (sound && mode !== 'menu') { sound.ride(skater); if (!muted) sound.groove(sound.c.currentTime + 0.25); }
+  if (sound && mode !== 'menu') { sound.ride(skater, burn.snow); if (!muted) sound.groove(sound.c.currentTime + 0.25); }
 }
 const seen = {}, text = (id, t) => { if (seen[id] !== t) { seen[id] = t; $(id).textContent = t; } };
 export const activeCamera = () => mode === 'menu' ? cam : eye;

@@ -1,9 +1,9 @@
 // The rider: a head, a body and two long arms. No legs, because the hands do the
 // standing. Posed every frame from the real head and hands.
 import * as THREE from '../vendor/three.module.min.js';
-import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=9';
-import { bytes } from './scene.js?v=9';
-import { TUNE } from './skater.js?v=9';
+import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=10';
+import { bytes } from './scene.js?v=10';
+import { TUNE } from './skater.js?v=10';
 const V = THREE.Vector3, HIDDEN_FROM_SELF = 5, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const YOU = { fur: '#37406b', face: '#e2b48c', helmet: '#f0553a', vest: '#f5b02e' };
 
@@ -60,7 +60,9 @@ export function makeBoard() {
   put(smoothN(geo(top, uvT)), std({ map: grip.t, roughness: 0.93 })); put(smoothN(geo(bot, uvB)), std({ map: under.t, roughness: 0.32 })); put(geo(rim, uvR), std({ color: '#d99a5b', roughness: 0.5 }));
   const metal = [], wheels = []; for (const z of [-0.245, 0.245]) { const s = Math.sign(z), y = 0.04; metal.push(box(0.062, 0.008, 0.095, 0, H - 0.024, z), box(0.04, 0.03, 0.05, 0, H - 0.042, z), rod(new V(0, H - 0.05, z + s * 0.012), new V(0, y, z - s * 0.012), 0.017, null, 14), rod(new V(-0.082, y, z), new V(0.082, y, z), 0.0145, null, 14), rod(new V(-0.132, y, z), new V(0.132, y, z), 0.005, null, 8));
     for (const x of [-0.108, 0.108]) { const pr = [[0.012, -0.021], [0.03, -0.021], [0.037, -0.0165], [0.04, -0.009], [0.04, 0.009], [0.037, 0.0165], [0.03, 0.021], [0.012, 0.021]].map(p => new THREE.Vector2(...p)); wheels.push(tint(new THREE.LatheGeometry(pr, 28).rotateZ(Math.PI / 2).translate(x, y, z), INK.cream), rod(new V(x - 0.0215, y, z), new V(x + 0.0215, y, z), 0.0175, INK.coral, 18)); } }
-  put(merge(metal), std({ color: '#d5dae2', metalness: 1, roughness: 0.3 }), G); G.wheels = put(merge(wheels), std({ vertexColors: true, roughness: 0.28 }), G); G.repaint = () => { grip.paint(); under.paint(); }; return G;
+  put(merge(metal), std({ color: '#d5dae2', metalness: 1, roughness: 0.3 }), G); G.wheels = put(merge(wheels), std({ vertexColors: true, roughness: 0.28 }), G); const sheet = words(256, 896, (g, w, h) => { g.fillStyle = '#fff1dc'; g.fillRect(0, 0, w, h); ['#1f5660', '#4fb8b8', '#f5b02e', '#f0553a'].forEach((c, i) => { g.strokeStyle = c; g.lineWidth = 34; g.beginPath(); g.moveTo(-40, h * 0.2 + i * 46); g.bezierCurveTo(w * 0.4, h * 0.2 + i * 46, w * 0.55, h * 0.62 + i * 46, w + 40, h * 0.62 + i * 46); g.stroke(); }); for (const s of [-1, 1]) { g.fillStyle = '#23262e'; g.beginPath(); g.roundRect ? g.roundRect(w * 0.17, h / 2 + s * 205 - 62, w * 0.66, 124, 30) : g.rect(w * 0.17, h / 2 + s * 205 - 62, w * 0.66, 124); g.fill(); } }), topM = deck.children[0].material;
+  G.snow = on => { for (const o of G.children) if (o !== deck) o.visible = !on; topM.map = on ? sheet.t : grip.t; topM.roughness = on ? 0.4 : 0.93; deck.scale.set(on ? 1.12 : 1, 1, on ? 1.42 : 1); };      // no wheels, and longer: a snowboard
+  G.repaint = () => { grip.paint(); under.paint(); }; return G;
 }
 
 // ---------------------------------------------------------------- arms: a smooth tube bent round the elbow

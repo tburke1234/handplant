@@ -2,7 +2,8 @@
 // world.js draws the very same list and tools/art bakes light into it, so what you
 // see is exactly what you ride and climb.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { courseD, RAILS2 } from './course.js?v=9';
+import { courseD, RAILS2 } from './course.js?v=10';
+import { hillD, RAILS3, EAST } from './hill.js?v=10';
 
 export const AREA = { x0: -24, x1: 66, z0: -17, z1: 51 };
 const { sqrt, abs, min, max, hypot, sin, cos, PI, floor } = Math;
@@ -146,7 +147,7 @@ function solid(x, y, z) {
   return min(d, REACH);
 }
 const NORTH = -40;                 // beyond this lies the obstacle course
-export const sdf = (x, y, z) => z < NORTH ? courseD(x, y, z) : min(solid(x, y, z), x - AREA.x0, AREA.x1 - x, z - AREA.z0, AREA.z1 - z);      // the edge of the park is a wall you can bump into
+export const sdf = (x, y, z) => x > EAST ? hillD(x, y, z) : z < NORTH ? courseD(x, y, z) : min(solid(x, y, z), x - AREA.x0, AREA.x1 - x, z - AREA.z0, AREA.z1 - z);      // the edge of the park is a wall you can bump into
 
 // ================================================================ things you can grind
 function rim(q) {
@@ -159,7 +160,7 @@ function rim(q) {
   return pts;
 }
 for (const q of POOLS) { q.rim = rim(q); rail('coping', 'pool coping', q.rim.slice(), { loop: true }); }
-RAILS.push(...RAILS2);
+RAILS.push(...RAILS2, ...RAILS3);
 for (const r of RAILS) {
   if (r.loop) r.pts.push(r.pts[0].clone());
   r.at = [0]; for (let i = 1; i < r.pts.length; i++) r.at.push(r.at[i - 1] + r.pts[i].distanceTo(r.pts[i - 1])); r.length = r.at.at(-1);
@@ -185,7 +186,7 @@ export function nearestRail(p, maxD) {
 }
 // hands also hold on to the round rails; the board rides over them instead
 export function handSdf(x, y, z) {
-  let d = z >= NORTH && y > 2.7 ? solid(x, y, z) : sdf(x, y, z);       // but not one you can climb
+  let d = z >= NORTH && x <= EAST && y > 2.7 ? solid(x, y, z) : sdf(x, y, z);       // but not one you can climb
   for (const r of TUBES) if (!far(r, x, z, 0.5)) for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i]; d = min(d, segD(a, b, along(a, b, r.at[i] - r.at[i - 1], x, y, z), x, y, z) - 0.035); }
   return d;
 }
