@@ -1,7 +1,7 @@
 // What the snow run looks like. hill.js holds the same ground, kickers, rails and trees as solid things.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, tint, box, rod, ball } from './geo.js?v=10';
-import { STRIP, LONG, FINISH2, snowY, midX, wide, downAt, sunlit, PINES, KICKS, BOOSTS, RAILS3 } from './hill.js?v=10';
+import { INK, merge, tint, box, rod, ball } from './geo.js?v=11';
+import { STRIP, LONG, FINISH2, snowY, midX, wide, downAt, sunlit, PINES, KICKS, BOOSTS, RAILS3 } from './hill.js?v=11';
 const V = THREE.Vector3, UP = new V(0, 1, 0), { min, max, abs, sin, cos, PI, hypot, floor } = Math, DISPLAY = '"Shrikhand", "Cooper Black", serif', soft = t => { t = max(0, min(1, t)); return t * t * (3 - 2 * t); };
 export const DEEP = 0.07;      // everything is drawn this much higher than it is solid: the board sits in the snow and hands sink in a little
 const bare = g => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; }, P = (a, b, c) => new V(a, b, c), glow = (c, k, o = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), ...o });
@@ -16,7 +16,7 @@ export function buildSnow(sun, U, map, { lite = false } = {}) {
   const snowMat = outdoors(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, envMapIntensity: 1 }), 'texture2D(tLit,vCo).rg', {
     vars: 'varying vec2 vCo; varying float vRun;', vert: 'vCo=uv; vRun=run;', k: '.0040',
     normal: `{ float d=length(vAt-cameraPosition), n=texture2D(tCon,vAt.xz*.11).g, m=texture2D(tCon,vAt.xz*.023+.4).g; vec2 g=vec2(texture2D(tCon,vAt.xz*.11+vec2(.012,0.)).g-n,texture2D(tCon,vAt.xz*.11+vec2(0.,.012)).g-n)*(1.1-.7*vRun)*(1.-smoothstep(14.,46.,d)); float w=(vCo.x*124.)*40., c=cos(w)*.16*vRun*smoothstep(.35,.62,m+.1)*(1.-smoothstep(3.,11.,d)); vec3 q=normalize((viewMatrix*vec4(g.x+c,0.,g.y,0.)).xyz+normal*1.); normal=q; }`,
-    glint: lite ? '' : `{ vec2 c=floor(vAt.xz*46.); float h=fract(sin(dot(c,vec2(12.9898,78.233)))*43758.5453), t=fract(h*91.7+dot(cameraPosition,vec3(.9,.4,1.3))*.8); float d=length(vAt-cameraPosition); reflectedLight.directSpecular+=vec3(3.4,2.9,2.4)*step(.9925,h)*smoothstep(.86,1.,t)*(1.-smoothstep(4.,11.,d))*lit.x; }` });
+    glint: lite ? '' : `{ vec2 c=floor(vAt.xz*74.), o=fract(vAt.xz*74.)-.5; float h=fract(sin(dot(c,vec2(12.9898,78.233)))*43758.5453), t=fract(h*91.7+dot(cameraPosition,vec3(.9,.4,1.3))*.8); float d=length(vAt-cameraPosition); reflectedLight.directSpecular+=vec3(3.4,2.9,2.4)*step(.993,h)*smoothstep(.45,.12,length(o))*smoothstep(.86,1.,t)*(1.-smoothstep(4.,11.,d))*lit.x; }` });
   snowMat.onBeforeCompile = (f => s => { f(s); s.vertexShader = s.vertexShader.replace('#include <common>', 'attribute float run;\n#include <common>'); })(snowMat.onBeforeCompile);
   snowMat.defines = { ...snowMat.defines, USE_UV: '' };
   const coUV = (x, z) => [(x - midX(z) - u0) / (u1 - u0), 1 - (-z - s0) / (s1 - s0)];

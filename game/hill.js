@@ -1,7 +1,7 @@
 // The snow run: one long valley falling away towards the sunset. The ground is a formula, so it
 // is smooth everywhere; kickers, rails and tree trunks stand on it as solid things.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { plank } from './course.js?v=10';
+import { plank } from './course.js?v=11';
 const { sqrt, abs, min, max, hypot, sin, cos, exp, floor, PI, atan2 } = Math, clamp = (v, a, b) => max(a, min(b, v)), v3 = (x, y, z) => new Vector3(x, y, z), soft = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const EAST = 150;             // anything beyond this x is the mountain
 export const STRIP = { u0: -62, u1: 62, s0: -84, s1: 760 };      // the piece of mountain that is drawn: across, and down the run

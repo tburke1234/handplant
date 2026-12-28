@@ -1,11 +1,11 @@
 // The other riders. Each one is a real rider on a real board, pushing with its own hands;
 // all this does is decide where to go, when to push and when to show off.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { Skater } from './skater.js?v=10';
-import { Driver } from './driver.js?v=10';
-import { Path, nearest, cx, cz } from './nav.js?v=10';
-import { FLIPS } from './tricks.js?v=10';
-import { midX, downAt, snowY } from './hill.js?v=10';
+import { Skater } from './skater.js?v=11';
+import { Driver } from './driver.js?v=11';
+import { Path, nearest, cx, cz } from './nav.js?v=11';
+import { FLIPS } from './tricks.js?v=11';
+import { midX, downAt, snowY } from './hill.js?v=11';
 const { atan2, sin, cos, abs, max, min, hypot, random, sign } = Math, clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), KINDS = Object.keys(FLIPS);
 export class Bot {
   constructor(name) { this.name = name; this.s = new Skater(); this.s.autoTurn = true; this.d = new Driver(this.s); this.path = new Path(); this.goal = { x: 30, z: 18 }; this.aim = { x: 0, z: 0 }; this.pace = 5.5; this.show = 0; this.still = 0; this.downT = 0; this.trickT = 3 + random() * 4; this.mark = new Vector3(); this.markT = 0; this.point = null; this.you = false; }

@@ -1,21 +1,21 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=10';
-import { INK } from './geo.js?v=10';
-import { Skater } from './skater.js?v=10';
-import { Driver } from './driver.js?v=10';
-import { Avatar } from './avatar.js?v=10';
-import { Hud } from './hud.js?v=10';
-import { Post } from './post.js?v=10';
-import { Sound } from './audio.js?v=10';
-import { Demo } from './demo.js?v=10';
-import { Burn } from './burn.js?v=10';
-import { Modes, GAMES } from './modes.js?v=10';
-import { Stage } from './stage.js?v=10';
-import { sdf } from './park.js?v=10';
-import { SELF } from './avatar.js?v=10';
-import { SPAWN } from './park.js?v=10';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=10';
+import { buildScene } from './scene.js?v=11';
+import { INK } from './geo.js?v=11';
+import { Skater } from './skater.js?v=11';
+import { Driver } from './driver.js?v=11';
+import { Avatar } from './avatar.js?v=11';
+import { Hud } from './hud.js?v=11';
+import { Post } from './post.js?v=11';
+import { Sound } from './audio.js?v=11';
+import { Demo } from './demo.js?v=11';
+import { Burn } from './burn.js?v=11';
+import { Modes, GAMES } from './modes.js?v=11';
+import { Stage } from './stage.js?v=11';
+import { sdf } from './park.js?v=11';
+import { SELF } from './avatar.js?v=11';
+import { SPAWN } from './park.js?v=11';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=11';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
