@@ -16,10 +16,16 @@ and climb with your hands.
 | Tag | Skate away from whoever is it. Least time as it wins |
 | Blasters | Knock the others off their boards. First to 7 wins |
 | Snowboard | Race three others down a mountain. First to the bottom wins |
+| Snow sandbox | The mountain to yourself. Build your own kickers and rails, and ride them |
 | Points race | Gates, tricks and places all score. Highest points wins |
 
 Pick one in the menu. In the headset, click the left stick for the list. The
 other riders are played by the computer.
+
+In the sandbox, a piece lands ahead of you. In VR, click the left stick to choose
+one. On a computer, press 1 to 4 for a piece, 5 to undo and 0 to clear. On a phone,
+tap its button. Restart (or a right stick click) takes you back up the hill, and
+what you built is still there next time.
 
 ## Play
 
@@ -46,6 +52,7 @@ Plain files, no build step: serve the folder with any web server (`npm start`).
   the camera all collide with it, and `game/world.js` draws the same numbers.
 - `game/skater.js` is the ride, `game/tricks.js` the trick list, and
   `game/driver.js` turns keys and touches into arms.
+- `game/build.js` is the snow sandbox: the pieces you put down, take away and keep.
 - `game/modes.js` holds the rules of the games, `game/bot.js` the other riders and
   `game/stage.js` what you see of them.
 - `game/course.js` is the obby and `game/hill.js` the mountain, as solid shapes.
@@ -57,5 +64,6 @@ Plain files, no build step: serve the folder with any web server (`npm start`).
 
 `npm test` checks the ride and the rules of every game. `tools/test-xr.mjs`
 plays the VR mode on an emulated Quest 3, `tools/test-flat.mjs keys|touch` plays
-the screen version, and `tools/test-games.mjs keys|touch|xr` starts every game.
+the screen version, `tools/test-games.mjs keys|touch|xr` starts every
+game, and `tools/test-build.mjs keys|touch|xr` builds in the sandbox.
 Those three need Playwright, the `iwer` package and a local server on port 8080.

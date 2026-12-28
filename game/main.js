@@ -1,21 +1,22 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=12';
-import { INK } from './geo.js?v=12';
-import { Skater } from './skater.js?v=12';
-import { Driver } from './driver.js?v=12';
-import { Avatar } from './avatar.js?v=12';
-import { Hud } from './hud.js?v=12';
-import { Post } from './post.js?v=12';
-import { Sound } from './audio.js?v=12';
-import { Demo } from './demo.js?v=12';
-import { Burn } from './burn.js?v=12';
-import { Modes, GAMES } from './modes.js?v=12';
-import { Stage } from './stage.js?v=12';
-import { sdf } from './park.js?v=12';
-import { SELF } from './avatar.js?v=12';
-import { SPAWN } from './park.js?v=12';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=12';
+import { buildScene } from './scene.js?v=13';
+import { INK } from './geo.js?v=13';
+import { Skater } from './skater.js?v=13';
+import { Driver } from './driver.js?v=13';
+import { Avatar } from './avatar.js?v=13';
+import { Hud } from './hud.js?v=13';
+import { Post } from './post.js?v=13';
+import { Sound } from './audio.js?v=13';
+import { Demo } from './demo.js?v=13';
+import { Burn } from './burn.js?v=13';
+import { Modes, GAMES } from './modes.js?v=13';
+import { PIECES } from './build.js?v=13';
+import { Stage } from './stage.js?v=13';
+import { sdf } from './park.js?v=13';
+import { SELF } from './avatar.js?v=13';
+import { SPAWN } from './park.js?v=13';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=13';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -41,7 +42,14 @@ let pick = store.get('pick'), firing = false, aimT = 0, armed = 0; if (!GAMES[pi
 function choose(id) { pick = id; store.set('pick', id); for (const b of $('games').children) b.setAttribute('aria-checked', b.dataset.id === id); $('what').textContent = GAMES[id].what; }
 for (const [id, k] of Object.entries(GAMES)) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.id = id; b.textContent = k.name; b.onclick = () => choose(id); $('games').append(b); }
 try { modes.records = JSON.parse(store.get('records')) || {}; } catch { /* nothing saved yet */ }
-async function begin(id) { firing = false; await stage.place(id, park); if (/tag|blast|race|snow/.test(id)) await stage.ready(modes.count); if (mode === 'menu') return; armed = 0; modes.start(id); document.body.dataset.game = modes.game; if (id === 'free') { skater.score = 0; if (step > 5) step = 9; } }
+// ---- the snow sandbox: put a piece down, take one away, clear, and keep it for next time
+const BUILD = [...Object.entries(PIECES), ['undo', { name: 'Undo', brief: 'Take the last one away' }], ['clear', { name: 'Clear', brief: 'Take everything away. Undo brings it back' }]]; try { modes.builder.load(JSON.parse(store.get('build'))); } catch { /* nothing built yet */ }
+function build(kind) {
+  if (modes.game !== 'sandbox') return; const b = modes.builder; let did = '', where = ''; if (kind === 'undo') did = { one: 'Taken away', back: 'All back again' }[b.undo()] || 'Nothing to undo'; else if (kind === 'clear') did = b.clear() ? 'All cleared' : 'Nothing to clear'; else { const r = b.ahead(kind, skater); if (r.piece) { stage.event({ type: 'built', piece: r.piece }, modes); did = PIECES[kind].name; where = r.down ? `${r.down} m down the hill` : r.side ? `Ahead, to your ${r.side > 0 ? 'right' : 'left'}` : 'Straight ahead'; } else { say('No room', r.why, '#f0553a'); hush = 1; sound?.event({ type: 'hurt', power: 0.2 }); return; } }
+  store.set('build', JSON.stringify(b.save())); say(did, where); hush = 1; sound?.event({ type: 'gate', power: 0.5 }); if (mode === 'xr') for (const s of [-1, 1]) buzz(s, 0.5, 60);
+}
+BUILD.forEach(([id, k], i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pill'; b.dataset.b = id; b.innerHTML = `<i>${(i + 1) % 6}</i>${k.name}`; b.addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'play') build(id); }); $('build').append(b); });
+async function begin(id) { firing = false; await stage.place(id, park); if (/^(tag|blast|race|snow)$/.test(id)) await stage.ready(modes.count); if (mode === 'menu') return; armed = 0; modes.start(id); document.body.dataset.game = modes.game; if (id === 'free') { skater.score = 0; if (step > 5) step = 9; } }
 // shooting: from the hand, to wherever you are looking or pointing, with a little help
 function shoot(from, dir, help) {
   let best = null, near = help; for (const r of modes.riders) if (r !== modes.you && !r.down) { tmp.copy(r.s.pos).lerp(r.s.headW, 0.6); const d = tmp.distanceTo(from); tmp.addScaledVector(r.s.vel, d / 26).sub(from).normalize(); const a = Math.acos(clamp(tmp.dot(dir), -1, 1)); if (a < near) { near = a; best = tmp.clone(); } } if (best) dir.copy(best);
@@ -74,8 +82,8 @@ const LESSON = {
 };
 let step = 0, pushes = 0, turnT = 0;
 const SHOOT = { xr: 'Point a hand and pull the trigger to shoot', keys: 'Right mouse button shoots. Push with the left', touch: 'Tap Shoot to fire where you look' };
-const RIDE = { xr: 'Push the snow with a hand to go.\nTip or twist the board to turn', keys: 'Hold a mouse button and swing back to push. Look where you want to go', touch: 'Left stick: up to push, sideways to turn' };
-const lesson = () => mode === 'menu' ? '' : modes.on ? modes.game === 'blast' && armed < 3 ? SHOOT[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'snow' && modes.you.far < 30 && !modes.you.done ? RIDE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? mode === 'xr' ? 'Press B or Y to call your board' : coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
+const RIDE = { xr: 'Push the snow with a hand to go.\nTip or twist the board to turn', keys: 'Hold a mouse button and swing back to push. Look where you want to go', touch: 'Left stick: up to push, sideways to turn' }, MAKE = { xr: 'Click the left stick to build.\nClick the right stick to go back up', keys: 'Press 1 to 4 to build ahead of you. R takes you back up', touch: 'Tap a button up there to build ahead of you' };
+const lesson = () => mode === 'menu' ? '' : modes.on ? modes.game === 'blast' && armed < 3 ? SHOOT[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'sandbox' && !modes.builder.list.length ? MAKE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'snow' && modes.you.far < 30 && !modes.you.done ? RIDE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? mode === 'xr' ? 'Press B or Y to call your board' : coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
 function learn(e, dt) {
   if (modes.on) return; if (step === 5 && (turnT += dt) > 12) step = 6;
   if (step === 0 && skater.hands.some(h => h.pushing > 0.14)) { pushes += dt * 3; if (pushes > 1) step = 1; }
@@ -104,6 +112,7 @@ function freshDucks() { for (const k of skater.ducks) { k.hit = 0; k.pos.copy(k.
 const xr = { head: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, wish: { aim: [0, 0] }, hands: [-1, 1].map(() => ({ p: new THREE.Vector3(), q: new THREE.Quaternion(), trigger: false, grip: false, stick: [0, 0], valid: false, pad: null })), settle: 0, gun: [null, null], list: null, turnArmed: true, flipArmed: true, tall: 0, btn: {} };
 const palmTurn = [-1, 1].map(s => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), s * Math.PI / 2));
 const buzz = (side, k, ms) => { const p = xr.hands[side < 0 ? 0 : 1].pad, a = p?.hapticActuators?.[0] || p?.vibrationActuator; try { a?.pulse ? a.pulse(Math.min(1, k), ms) : a?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: k }); } catch { /* no rumble */ } };
+const GAME_IDS = Object.keys(GAMES), BUILD_LIST = [...BUILD.map(b => b[1]), { name: 'Other games', brief: 'Leave the sandbox' }], BUILD_IDS = [...BUILD.map(b => b[0]), 'games'];
 function readHeadset(frame, dt) {
   const space = renderer.xr.getReferenceSpace(), view = frame && space && frame.getViewerPose(space); if (!view) return null;
   const o = view.transform; xr.head.p.set(o.position.x, o.position.y, o.position.z); xr.head.q.set(o.orientation.x, o.orientation.y, o.orientation.z, o.orientation.w);
@@ -121,8 +130,8 @@ function readHeadset(frame, dt) {
   xr.settle += dt; if (xr.settle > 0.4 && !xr.ready) { xr.ready = true; stand(true); begin(pick); }
   const board = press('high', L.high || R.high); let jump = press('low', L.low || R.low); if (press('click', R.click)) { if (modes.on) modes.respawn(); else { skater.reset(); stand(true); } }
   // click the left stick for the list of games
-  const ids = Object.keys(GAMES), pull = press('pull', L.trigger || R.trigger); if (press('list', L.click)) { xr.list = xr.list == null ? ids.indexOf(modes.game) : null; if (step === 5) step = 6; }
-  if (xr.list != null) { const y = Math.abs(L.stick[1]) > Math.abs(R.stick[1]) ? L.stick[1] : R.stick[1]; if (Math.abs(y) < 0.35) xr.listArmed = true; else if (Math.abs(y) > 0.6 && xr.listArmed) { xr.listArmed = false; xr.list = (xr.list + Math.sign(y) + ids.length) % ids.length; buzz(-1, 0.3, 25); } if (jump || pull) { const id = ids[xr.list]; choose(id); if (id === 'free' && !modes.on) { /* already skating */ } else { if (id === 'free') { modes.stop(); skater.reset(); stand(true); } begin(id); } xr.list = null; L.spent = R.spent = true; } jump = false; L.stick = R.stick = [0, 0]; L.trigger = R.trigger = false; }
+  const pull = press('pull', L.trigger || R.trigger); if (press('list', L.click)) { if (xr.list == null) { xr.building = modes.game === 'sandbox'; xr.list = xr.building ? xr.piece || 0 : GAME_IDS.indexOf(modes.game); } else xr.list = null; if (step === 5) step = 6; } const ids = xr.building ? BUILD_IDS : GAME_IDS;
+  if (xr.list != null) { const y = Math.abs(L.stick[1]) > Math.abs(R.stick[1]) ? L.stick[1] : R.stick[1]; if (Math.abs(y) < 0.35) xr.listArmed = true; else if (Math.abs(y) > 0.6 && xr.listArmed) { xr.listArmed = false; xr.list = (xr.list + Math.sign(y) + ids.length) % ids.length; buzz(-1, 0.3, 25); } if ((jump || pull) && xr.building) { const id = ids[xr.list]; L.spent = R.spent = true; if (id === 'games') { xr.building = false; xr.list = GAME_IDS.indexOf(modes.game); } else { xr.piece = xr.list; xr.list = null; build(id); } } else if (jump || pull) { const id = ids[xr.list]; choose(id); if (id === 'free' && !modes.on) { /* already skating */ } else { if (id === 'free') { modes.stop(); skater.reset(); stand(true); } begin(id); } xr.list = null; L.spent = R.spent = true; } jump = false; L.stick = R.stick = [0, 0]; L.trigger = R.trigger = false; }
   for (const h of xr.hands) if (h.spent) { if (h.pull) h.trigger = false; else h.spent = false; }      // the pull that picked a game does not also grab
   // blasters: each trigger fires from its own wrist
   if (modes.game === 'blast') xr.hands.forEach((h, i) => { xr.gun[i] ||= new THREE.Vector3(); skater.toWorldDir(h.ray || headFwd, xr.gun[i]); if (h.trigger && h.valid && xr.list == null) { const s = skater.hands[i]; if (shoot(tmp3.copy(s.show).addScaledVector(xr.gun[i], 0.16).addScaledVector(UP, 0.06).clone(), xr.gun[i].clone(), 0.09)) { armed++; buzz(s.side, 0.7, 50); } } h.trigger = false; });
@@ -158,7 +167,7 @@ const act = {
   grab: (on, d = dirNow()) => driver.grab(on ? pickGrab(d) : null), loose: (on, d = dirNow()) => { driver.letGo = on ? pickLoose(d) : null; }, hang: on => driver.hang(on), body: (on, d = dirNow()) => { if (on) driver.body(d[1] > 0 ? -1 : 1); },
   reset: on => { if (on) { driver.clear(); if (modes.on) modes.respawn(); else skater.reset(); camFresh = true; } }, shoot: on => { firing = on && modes.game === 'blast'; if (on) armed++; }, off: on => { if (on) driver.one.board = true; },
 };
-const KEY = { Space: act.pop, KeyE: act.grab, KeyQ: act.loose, KeyF: act.hang, KeyG: act.body, KeyR: act.reset, KeyB: act.off, KeyC: act.off, KeyX: act.shoot, KeyM: on => on && mute(), KeyT: on => on && openBook($('book').hidden), Escape: on => on && ($('book').hidden ? setMode('menu') : openBook(false)) }, HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const KEY = { Space: act.pop, KeyE: act.grab, KeyQ: act.loose, KeyF: act.hang, KeyG: act.body, KeyR: act.reset, KeyB: act.off, KeyC: act.off, KeyX: act.shoot, KeyM: on => on && mute(), KeyT: on => on && openBook($('book').hidden), ...Object.fromEntries(BUILD.map(([id], i) => ['Digit' + (i + 1) % 6, on => on && build(id)])), Escape: on => on && ($('book').hidden ? setMode('menu') : openBook(false)) }, HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 addEventListener('keydown', e => {
   if (mode !== 'play') { if (e.code === 'Escape') openBook(false); return; } if (e.metaKey || e.ctrlKey || !(KEY[e.code] || HELD.has(e.code))) return; e.preventDefault(); if (e.repeat || keys.has(e.code)) return; keys.add(e.code); KEY[e.code]?.(true);
   if (e.code.startsWith('Arrow') && !skater.supported) { flick ??= { t: 0.045, d: [0, 0] }; const [i, v] = ARROW[e.code]; flick.d[i] = v; }       // wait a blink for a second arrow: diagonals are their own tricks
@@ -225,9 +234,9 @@ export function tick(dt, frame) {
   clock += dt;
   if (mode === 'menu') demo.update(dt); else if (mode === 'play') { readKeys(dt); skater.update(dt, driver.update(dt)); } else { const input = readHeadset(frame, dt); if (input) skater.update(dt, input); }
   if (modes.on && mode !== 'menu') { if (mode === 'play') gunHand(dt); modes.update(dt); for (const o of modes.out.splice(0)) heard(o); } hush -= dt; const events = skater.events.splice(0); handle(events); if (mode !== 'menu') learn(events, dt); if (skater.best > best) { best = skater.best; store.set('best', best); }
-  avatar.update(skater, dt, park.follow(skater.pos, dt)); burn.snow = modes.on && modes.game === 'snow'; for (const e of events) burn.event(e, skater); burn.update(skater, dt); if (mode === 'xr') { eye.position.copy(xr.head.p); eye.quaternion.copy(xr.head.q); } hud.board(skater, best, found.size, dt); hud.setTip(mode === 'xr' && xr.list == null ? lesson() : ''); hud.tick(dt);
+  avatar.update(skater, dt, park.follow(skater.pos, dt)); burn.snow = modes.snowy; for (const e of events) burn.event(e, skater); burn.update(skater, dt); if (mode === 'xr') { eye.position.copy(xr.head.p); eye.quaternion.copy(xr.head.q); } hud.board(skater, best, found.size, dt); hud.setTip(mode === 'xr' && xr.list == null ? lesson() : ''); hud.tick(dt);
   skater.ducks.forEach((k, i) => { const m = ducks[i]; m.position.copy(k.pos); if (!k.hit) { m.position.y += Math.sin(clock * 2 + i) * 0.035; m.rotation.set(0, clock * 0.7 + i, 0); } else { m.rotation.x += dt * k.vel.length() * 1.5; m.rotation.y += dt * 2; } });
-  rig.position.copy(skater.rig); rig.rotation.y = skater.yaw; rig.updateMatrixWorld(true); stage.update(modes, dt, eye, park.probe, mode === 'xr' ? xr.gun : null); stage.board(modes, mode === 'xr' && xr.list == null); stage.picker(mode === 'xr' && xr.list != null, xr.list);
+  rig.position.copy(skater.rig); rig.rotation.y = skater.yaw; rig.updateMatrixWorld(true); stage.update(modes, dt, eye, park.probe, mode === 'xr' ? xr.gun : null); stage.board(modes, mode === 'xr' && xr.list == null); xr.building ? stage.picker(mode === 'xr' && xr.list != null, xr.list, 'Build', BUILD_LIST, 'pick') : stage.picker(mode === 'xr' && xr.list != null, xr.list);
   if (mode === 'xr') {
     headFwd.set(0, 0, -1).applyQuaternion(xr.head.q); const a = Math.atan2(-headFwd.x, -headFwd.z), d = Math.atan2(Math.sin(a - talk.rotation.y), Math.cos(a - talk.rotation.y)); talk.rotation.y += d * Math.min(1, dt * 3); talk.position.set(xr.head.p.x, xr.head.p.y - 0.12, xr.head.p.z); vignette.material.uniforms.k.value = damp(vignette.material.uniforms.k.value, Math.max(clamp((skater.speed - 3) / 5, 0, 1) * 0.8, clamp((Math.abs(xr.turnV || 0) + Math.abs(skater.turnV || 0) - 0.5) / 1.6, 0, 1) * 0.7, skater.tumble > 0 ? 1 : 0), 4, dt);
   } else {

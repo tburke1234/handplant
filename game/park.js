@@ -2,8 +2,8 @@
 // world.js draws the very same list and tools/art bakes light into it, so what you
 // see is exactly what you ride and climb.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { courseD, RAILS2 } from './course.js?v=12';
-import { hillD, RAILS3, EAST } from './hill.js?v=12';
+import { courseD, RAILS2 } from './course.js?v=13';
+import { hillD, RAILS3, EAST } from './hill.js?v=13';
 
 export const AREA = { x0: -24, x1: 66, z0: -17, z1: 51 };
 const { sqrt, abs, min, max, hypot, sin, cos, PI, floor } = Math;
@@ -161,11 +161,12 @@ function rim(q) {
 }
 for (const q of POOLS) { q.rim = rim(q); rail('coping', 'pool coping', q.rim.slice(), { loop: true }); }
 RAILS.push(...RAILS2, ...RAILS3);
-for (const r of RAILS) {
+const measure = r => {
   if (r.loop) r.pts.push(r.pts[0].clone());
   r.at = [0]; for (let i = 1; i < r.pts.length; i++) r.at.push(r.at[i - 1] + r.pts[i].distanceTo(r.pts[i - 1])); r.length = r.at.at(-1);
-  const X = r.pts.map(p => p.x), Z = r.pts.map(p => p.z); r.b = [min(...X), max(...X), min(...Z), max(...Z)];
-}
+  const X = r.pts.map(p => p.x), Z = r.pts.map(p => p.z); r.b = [min(...X), max(...X), min(...Z), max(...Z)]; return r;
+};
+RAILS.forEach(measure); export const addRail = r => RAILS.push(measure(r)), dropRail = r => { const i = RAILS.indexOf(r); if (i >= 0) RAILS.splice(i, 1); };
 const TUBES = RAILS.filter(r => r.kind === 'tube');
 export function railPoint(r, s, pos, tan) {
   if (r.loop) s = ((s % r.length) + r.length) % r.length;
