@@ -1,7 +1,7 @@
 // The board when nobody is standing on it: a real rigid body. It rolls on its wheels,
 // tumbles, bounces off its nose and tail, slides on its side and comes to rest.
 import { Vector3, Quaternion } from '../vendor/three.module.min.js';
-import { sdf, normal } from './park.js?v=18'; import { level, stream } from './wave.js?v=18';
+import { sdf, normal } from './park.js?v=19'; import { level, stream } from './wave.js?v=19';
 const { min, max, abs, sqrt, hypot, sin, cos, exp } = Math;
 // contact points in the board's own space: [x, y, z, radius, is it a wheel]. y = 0 is where the wheels touch
 const POINTS = []; for (const x of [-0.108, 0.108]) for (const z of [-0.245, 0.245]) POINTS.push([x, 0.04, z, 0.04, 1]); for (const z of [-0.43, 0.43]) for (const x of [-0.06, 0.06]) POINTS.push([x, 0.2, z, 0.012, 0]); for (const x of [-0.12, 0.12]) for (const z of [-0.2, 0.2]) POINTS.push([x, 0.134, z, 0.012, 0]);

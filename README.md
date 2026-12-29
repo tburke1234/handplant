@@ -16,7 +16,7 @@ and climb with your hands.
 | Tag | Skate away from whoever is it. Least time as it wins |
 | Battle | Pistols, bows and swords. Knock the others off their boards, first to 7 wins |
 | Snowboard | Race three others down a mountain. First to the bottom wins |
-| Surf | Waves roll in, stand up, break and crash. Catch one, ride it until it shuts down, then swim or paddle out to the next. Turns, airs, rubber ducks and barrels score |
+| Surf | Waves roll in, stand up, break and crash. Some are small, some are five metres tall, and big ones score more. Catch one, ride it until it shuts down, then swim or paddle out to the next. Turns, airs, rubber ducks and barrels score |
 | Sandbox | Do anything, on the mountain or in the park: jumps, rails, speed pads, trampolines, riders, weapons, beach balls, moon gravity, super speed |
 | Points race | Gates, tricks and places all score. Highest points wins |
 
@@ -70,9 +70,7 @@ Plain files, no build step: serve the folder with any web server (`npm start`).
 - `game/course.js` is the obby and `game/hill.js` the mountain, as solid shapes.
   `game/places.js` and `game/snow.js` draw them. The mountain's sun and shade come
   from `tools/art/bake-snow.mjs`, then `pack-snow.py`.
-- `game/hand.js` is the hands: a sculpt with fifteen joints, each on its own spring, that
-  feels for whatever it rests on. `game/duck.js` is the ducks. Both are sculpted by
-  `tools/art/things.py`.
+- `game/duck.js` is the ducks, sculpted by `tools/art/things.py`.
 - `game/scene.js` and `game/avatar.js` draw the park and the rider. The park's
   light is ray-traced ahead of time by `tools/art` and stored in `assets`.
   Changing the shape of the park means baking it again: `sky.c`, then `bake.mjs`, then `pack.py`.

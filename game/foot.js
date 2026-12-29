@@ -2,7 +2,7 @@
 // it sticks to, and your body goes the other way. Let go while moving and you fly.
 // The same body also walks, jumps and climbs from plain key or thumb wishes.
 import { Vector3, Quaternion } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal } from './park.js?v=18'; import { level, stream, froth, FLOOR } from './wave.js?v=18';
+import { sdf, handSdf, normal } from './park.js?v=19'; import { level, stream, froth, FLOOR } from './wave.js?v=19';
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2 } = Math, clamp = (v, a, b) => max(a, min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const WALK = { gravity: 8.8, hand: 0.07, reach: 1.1, boost: 1.25, top: 7.8, eye: 0.8, run: 5.6, jump: 4.9, climb: 3.1 };
 const BODY = [[0, 0.16], [-0.3, 0.17]];      // head, and the belly under it: [height from the eyes, radius]
@@ -71,7 +71,7 @@ export class Foot {
       }
       else if (!out) { // keys: swim where you look. The mouse pulls you along like an arm
         const [mx, my] = w.move || [0, 0], c = cos(s.yaw), q = sin(s.yaw), dip = F2.y < -0.45 || deep > 0.35 ? 1 : 0; W.set(-q * my + c * mx, 0, -c * my - q * mx); if (dip && my > 0) W.set(F2.x * my + c * mx, F2.y * my, F2.z * my - q * mx); let l = W.length(); if (l > 1) W.divideScalar(l); let pull = 0; if (w.swing) for (const m of w.swing) if (m.on && !m.up) pull = max(pull, m.v); if (pull > 0.4) { D2.copy(F2); if (!dip) D2.setY(0).normalize(); W.addScaledVector(D2, min(1.6, pull * 0.42)); if (W.length() > 1.25) W.setLength(1.25); }
-        l = W.length(); if (l > 0.05 && wet > 0.25) { v.addScaledVector(W, (w.swing && pull <= 0.4 ? 3.2 : 4.4) * h_); paddle = max(paddle, l * 2); }
+        l = W.length(); if (l > 0.05 && wet > 0.25) { v.addScaledVector(W, (!w.swing ? 4.4 : pull > 0.4 ? 9 : 3.2) * h_); paddle = max(paddle, l * 2); }
       }
       if (this.down > 0) { this.down -= h_; v.y -= 11 * h_; v.addScaledVector(D2.copy(F2).setY(0).normalize(), 3 * h_); }
       H.addScaledVector(v, h_); const sand = FLOOR + 0.35; if (H.y < sand) { H.y = sand; if (v.y < 0) v.y = 0; } if (!isFinite(H.y)) { H.set(H.x || 0, 1, H.z || 0); v.set(0, 0, 0); }

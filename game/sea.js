@@ -2,8 +2,8 @@
 // sheet per wave into it: flat water in front, up the face, out along the lip, back over its top and down
 // behind. Foam stays on the water where a wave has broken, so the next wave carries it up its face.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, ball, rod } from './geo.js?v=18';
-import { WAVES, SEA, START_X, TUBE, FLOW, GAP, FRONT, FLOOR, at, far, slice, surface, across, level, lipA, lipY } from './wave.js?v=18';
+import { INK, merge, ball, rod } from './geo.js?v=19';
+import { WAVES, SEA, START_X, TUBE, girth, FLOW, GAP, FRONT, FLOOR, at, far, slice, surface, across, level, lipA, lipY } from './wave.js?v=19';
 const V = THREE.Vector3, { min, max, abs, sin, cos, PI, hypot, floor, random, sqrt } = Math, clamp = (v, a, b) => max(a, min(b, v)), rnd = (a, b) => a + (b - a) * random();
 // one tile of water: its slope both ways, small ripples, and the lace that foam leaves behind
 function tile(n = 256) {
@@ -23,8 +23,8 @@ const SHAPE = `uniform vec4 uA,uB,uC; uniform float uX,uT; struct K{ float s,H,t
   float bend(float x){ return 1.2*sin(x*.045+uC.x)+.4*sin(x*.13+uC.x*2.1); }  float sect(float x,float n){ return 3.*sin(x*.11+n*1.7)+1.6*sin(x*.27+n); }
   float fallof(float u){ return (1.-u)*(1.-u)*(1.+.6*u); }
   K slice(float x){ K k; k.s=min(uA.z*(x-uA.x),uA.w+sect(x,uC.x)); float s=k.s,fr=so((s-4.)/62.),b=uB.y,g=uB.x,br=so((-9.-s)/8.)*b; k.broke=br; k.H=mix(mix(.3,1.5,g),mix(mix(2.3,1.5,fr),.85,br),b)*uB.z*(1.+.05*sin(x*.09+uC.x)+.03*sin(x*.23+uC.x*3.))*(1.-.6*uB.w);
-    k.th=mix(mix(.1,.55,g),mix(mix(1.43,.55,fr),.95,br),b); k.R=k.H/(1.-cos(k.th)); k.a0=-k.R*sin(k.th); k.tube=mix(${f(TUBE)},.42,br); k.lip=3.3*so((5.-s)/7.5)*so(b*1.6-.6); k.fall=so((1.5-s)/4.5)*so((k.lip-3.)/.25); k.et=min(k.lip,3.14159265-k.th);
-    k.thick=.38*so(k.lip/1.6)*(1.-.6*br); k.ta=k.tube*(sin(k.th+k.et)-sin(k.th)); k.ty=k.H+k.tube*(cos(k.th)-cos(k.th+k.et))+k.thick; k.bw=k.ty/mix(mix(.05,.13,g),.2,b); k.rk=.6*k.H*(1.-so((k.th-.8)/.4)); return k; }
+    k.th=mix(mix(.1,.55,g),mix(mix(1.43,.55,fr),.95,br),b); k.R=k.H/(1.-cos(k.th)); k.a0=-k.R*sin(k.th); float wide=clamp(.3+.7*uB.z,.6,1.9); k.tube=mix(${f(TUBE)},.42,br)*wide; k.lip=3.3*(.45+.55*so((uB.z-.66)/.14))*so((5.-s)/7.5)*so(b*1.6-.6); k.fall=so((1.5-s)/4.5)*so((k.lip-3.)/.25)*step(3.,k.lip); k.et=min(k.lip,3.14159265-k.th);
+    k.thick=.38*wide*so(k.lip/1.6)*(1.-.6*br); k.ta=k.tube*(sin(k.th+k.et)-sin(k.th)); k.ty=k.H+k.tube*(cos(k.th)-cos(k.th+k.et))+k.thick; k.bw=min(k.ty/mix(mix(.05,.13,g),.2,b),${f(GAP - FRONT - 1)}); k.rk=.6*k.H*(1.-so((k.th-.8)/.4)); return k; }
   float top(K k,float a){ if(a>=k.bw) return 0.; float bk=k.ty*fallof(clamp((a-k.ta)/(k.bw-k.ta),0.,1.)), da=min(a-k.a0,k.R*.999), ar=k.R-sqrt(max(0.,k.R*k.R-da*da)), h=max(k.rk-abs(ar-bk),0.)/(k.rk+1e-5); return min(ar,bk)-h*h*k.rk*.25; }
   // a point of the sheet: how far back, how high, and how much water lies before it. T: which way the sheet runs there
   vec3 put(K k,float part,float t,out vec2 T){ float big=k.R*k.th, ex=k.a0+big; vec3 q;
@@ -127,9 +127,9 @@ export function buildSea(sun, U, { lite = false } = {}) {
     while (owed > 1) {
       owed--; const w = R[floor(random() * R.length)], tip = w.m * (P.x - w.x) > -16 && w.c > 20, x = tip && random() < 0.62 ? w.x + w.m * rnd(-12, 4.5) : P.x + rnd(-30, 30), k = slice(w, x); if (k.s > 5) continue;
       if (k.broke > 0.45) { if (random() < w.spent * 0.8 + 0.25) continue; const a = rnd(-k.H * 1.6, 0.5); Q.set(x, k.H * rnd(0.5, 1.75), zAt(w, x, a)); S.set(rnd(-0.8, 0.8), rnd(0.8, 2.9), rnd(-1, 1.8)); spray(Q, S, rnd(0.35, 0.85), rnd(0.5, 1), rnd(0.6, 0.95)); }
-      else if (k.fall > 0.5) { const a = lipA(k, k.lip) - 0.45; Q.set(x, 0.1, zAt(w, x, a + rnd(-0.7, 0.1))); S.set(rnd(-1.2, 1.2), rnd(2.2, 6.4), rnd(0, 3.2)); spray(Q, S, rnd(0.45, 1.05), rnd(0.6, 1.2), rnd(0.75, 1)); }
+      else if (k.fall > 0.5) { const a = lipA(k, k.lip) - 0.45; Q.set(x, 0.1, zAt(w, x, a + rnd(-0.7, 0.1))); S.set(rnd(-1.2, 1.2), rnd(2.2, 6.4) * girth(w.big), rnd(0, 3.2)); spray(Q, S, rnd(0.45, 1.05) * girth(w.big), rnd(0.6, 1.2), rnd(0.75, 1)); }
       else if (k.lip > 0.15) { Q.set(x, k.ty - 0.1, zAt(w, x, k.ta)); S.set(rnd(-0.6, 0.6) - w.m, rnd(0.8, 2.6), rnd(-5, -1.5)); spray(Q, S, rnd(0.12, 0.34), rnd(0.5, 1.1), 0.5); }
     }
     if (this.under && (this.bub = (this.bub || 0) + dt * (s.tumble > 0 ? 40 : 7)) > 1) { while (this.bub > 1) { this.bub--; Q.set(P.x + rnd(-1.3, 1.3), P.y + rnd(-0.9, 0.5), P.z + rnd(-1.3, 1.3)); S.copy(s.vel).add(s.tide).multiplyScalar(0.8); S.y = rnd(0.7, 1.6); burn.puff(Q, S, rnd(0.012, 0.05), rnd(0.5, 1)); } }
-  }, burst(w, near) { for (let i = 0; i < near * (lite ? 22 : 80); i++) { const x = P.x + rnd(-20, 20), k = slice(w, x); if (k.lip < 2) continue; Q.set(x, 0.1, w.z - lipA(k, k.lip) + rnd(0, 1.2)); S.set(rnd(-1.5, 1.5), rnd(3, 8.5), rnd(-0.5, 3.4)); spray(Q, S, rnd(0.45, 1.15), rnd(0.8, 1.5), rnd(0.7, 1)); } } };
+  }, burst(w, near) { for (let i = 0; i < near * (lite ? 22 : 80); i++) { const x = P.x + rnd(-20, 20), k = slice(w, x); if (k.lip < 2) continue; Q.set(x, 0.1, w.z - lipA(k, k.lip) + rnd(0, 1.2)); S.set(rnd(-1.5, 1.5), rnd(3, 8.5) * girth(w.big), rnd(-0.5, 3.4)); spray(Q, S, rnd(0.45, 1.15) * girth(w.big), rnd(0.8, 1.5) * girth(w.big), rnd(0.7, 1)); } } };
 }

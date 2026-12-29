@@ -1,9 +1,20 @@
 // The ducks. One mesh each: the head turns, the wings flap and the eyes blink in the vertex
 // shader, so a duck costs one draw call however lively it is.
 import * as THREE from '../vendor/three.module.min.js';
-import { open } from './hand.js?v=18';
 const V = THREE.Vector3, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt)), A = new V(), B = new V(), Q = new THREE.Quaternion(), UP = new V(0, 1, 0);
 const PARK = ['helmet', 'tuft', 'shades', 'crown', 'beanie', 'tuft', 'helmet', 'shades', 'beanie'], SEA = ['snorkel', 'tuft', 'shades', 'snorkel', 'beanie', 'crown'];
+// the shapes, as tools/art/things.py packs them
+function open(buf) {
+  const n = new DataView(buf).getUint32(0, true), [meta, extra] = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n, out = {};
+  for (const m of meta) {
+    const g = new THREE.BufferGeometry(), a = new Int16Array(buf, base + m.pos, m.verts * 4), b = new Int8Array(buf, base + m.nor, m.verts * 4), c = new Uint8Array(buf, base + m.col, m.verts * 4), p = new Float32Array(m.verts * 3), q = new Float32Array(m.verts * 3), k = new Float32Array(m.verts * 4);
+    for (let i = 0; i < m.verts; i++) for (let j = 0; j < 4; j++) { if (j < 3) { p[i * 3 + j] = a[i * 4 + j] / 32767 * 0.5; q[i * 3 + j] = b[i * 4 + j] / 127; } k[i * 4 + j] = j < 3 ? (c[i * 4 + j] / 255) ** 2.2 : c[i * 4 + j] / 255; }
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q, 3)); g.setAttribute('color', new THREE.BufferAttribute(k, 4)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, base + m.idx, m.tris * 3), 1));
+    if (m.si != null) { g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(buf, base + m.si, m.verts * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(buf, base + m.sw, m.verts * 4), 4, true)); }
+    if (m.x != null) g.setAttribute('aX', new THREE.BufferAttribute(new Uint8Array(buf, base + m.x, m.verts * 4), 4, true)); out[m.name] = g;
+  }
+  return { ...out, extra };
+}
 const DEFORM = eye => `{ vec3 E=vec3(${eye[0].map(v => v.toFixed(4)).join(',')}), N=vec3(${eye[1].map(v => v.toFixed(4)).join(',')}); float sd=position.x<0.?-1.:1.; transformed-=N*vec3(sd,1.,1.)*(.0150*(1.-uPose.w)*aX.z+.03*uPose.w*step(abs(aX.w-.5),.05));
  float w=uFlap*aX.y*sd,cw=cos(w),sw=sin(w); vec3 q=transformed-vec3(sd*.106,.082,0.); transformed=mix(transformed,vec3(sd*.106,.082,0.)+vec3(q.x*cw-q.y*sw,q.x*sw+q.y*cw,q.z),step(.001,aX.y));
  transformed=hd*(transformed-vec3(0.,.095,-.064))+vec3(0.,.095,-.064); }`;

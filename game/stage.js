@@ -1,18 +1,18 @@
 // What the games look like: the other riders, names over their heads, race gates, weapons,
 // shots, and the boards of numbers. modes.js says what is true, this draws it.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, box, rod, ball } from './geo.js?v=18';
-import { sdf, normal } from './park.js?v=18';
-import { Avatar } from './avatar.js?v=18';
-import { Armoury, bladeTurn, lookQ } from './weapons.js?v=18';
-import { Toys } from './built.js?v=18';
-import { GATES, GAMES } from './modes.js?v=18';
-import { buildCourse } from './places.js?v=18';
-import { buildSnow } from './snow.js?v=18';
-import { buildSea } from './sea.js?v=18';
-import { FINISH2, midX, snowY } from './hill.js?v=18';
-import { load } from './scene.js?v=18';
-import { FINISH, POINTS } from './course.js?v=18';
+import { INK, merge, box, rod, ball } from './geo.js?v=19';
+import { sdf, normal } from './park.js?v=19';
+import { Avatar } from './avatar.js?v=19';
+import { Armoury, bladeTurn, lookQ } from './weapons.js?v=19';
+import { Toys } from './built.js?v=19';
+import { GATES, GAMES } from './modes.js?v=19';
+import { buildCourse } from './places.js?v=19';
+import { buildSnow } from './snow.js?v=19';
+import { buildSea } from './sea.js?v=19';
+import { FINISH2, midX, snowY } from './hill.js?v=19';
+import { load } from './scene.js?v=19';
+import { FINISH, POINTS } from './course.js?v=19';
 const V = THREE.Vector3, DISPLAY = '"Shrikhand", "Cooper Black", serif', BODY = '"Outfit", "Avenir Next", sans-serif', clamp = (v, a, b) => Math.max(a, Math.min(b, v)), UP = new V(0, 1, 0), Z = new V(0, 0, -1), A = new V(), B = new V(), C = new V(), N = new V(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
 export const LOOKS = [{ name: 'You', tint: INK.coral }, { fur: '#6b4630', face: '#f0c79a', helmet: '#4fb8b8', vest: '#f0553a', tint: '#4fb8b8' }, { fur: '#3b3f46', face: '#d9a77e', helmet: '#f5b02e', vest: '#4fb8b8', tint: '#f5b02e' }, { fur: '#4a5c3a', face: '#e8c49c', helmet: '#fff1dc', vest: '#d8567e', tint: '#ee7aa0' }];
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { c, g: c.getContext('2d'), t }; };
@@ -65,7 +65,7 @@ const pts = [[0, 0.13], [0.1, 0.01], [0.042, 0.01], [0.042, -0.11], [-0.042, -0.
         C.copy(s.off ? s.headW : s.pos); let y = C.y; for (let k = 0; k < 10; k++) { const d = sdf(C.x, y, C.z); if (d < 0.01) break; y -= d; } c.blob.visible = C.y - y < 4; const k = clamp(1 - (C.y - y) / 4, 0.2, 1); normal(sdf, N.set(C.x, y + 0.02, C.z), B); c.blob.position.set(C.x, y, C.z).addScaledVector(B, 0.012); c.blob.quaternion.setFromUnitVectors(UP, B); c.blob.scale.setScalar(0.6 + 0.5 * k);
         const hot = r === modes.it, txt = `${r.name}|${hot ? 1 : 0}|${r.weapon || r.hits < 3 ? r.hits + (r.shield > 0 ? 's' : '') : ''}`; if (txt !== c.txt) { c.txt = txt; const { g, t } = c.tag; g.clearRect(0, 0, 256, 128); g.textAlign = 'center'; g.font = `700 42px ${BODY}`; g.lineWidth = 9; g.lineJoin = 'round'; g.strokeStyle = 'rgba(27,32,54,.9)'; const n = hot ? `${r.name} is it` : r.name; g.strokeText(n, 128, 50); g.fillStyle = hot ? '#ff7355' : INK.white; g.fillText(n, 128, 50); if (r.weapon || r.hits < 3) for (let h = 0; h < 3; h++) { g.fillStyle = 'rgba(27,32,54,.85)'; round(g, 74 + h * 38, 66, 32, 16, 8); if (h < r.hits) { g.fillStyle = r.shield > 0 ? INK.aqua : INK.mustard; round(g, 77 + h * 38, 69, 26, 10, 5); } } if (hot) { g.fillStyle = '#ff7355'; g.beginPath(); g.moveTo(108, 72); g.lineTo(148, 72); g.lineTo(128, 100); g.fill(); } t.needsUpdate = true; }
         c.sign.position.copy(s.headW).addScaledVector(UP, 0.42); const d = c.sign.position.distanceTo(A), w = clamp(d * 0.135, 0.8, 5) * (hot ? 1.2 : 1); c.sign.scale.setScalar(w); c.sign.position.y += w * 0.12; c.sign.quaternion.copy(Q); c.sign.material.opacity = hot ? 1 : clamp(1.6 - d / 30, 0.35, 1); }
-      if (!r.weapon || r.down) return; const palm = h => { const a = c.avatar.arms[h].hand; return (r.weapon === 'gun' ? C.set(h ? -0.04 : 0.04, -0.021, -0.063) : C.set(0, -0.019, -0.062)).applyQuaternion(a.quaternion).add(a.position); };
+      if (!r.weapon || r.down) return; const palm = h => { const a = c.avatar.arms[h].hand; return C.set(0, -0.03, -0.05).applyQuaternion(a.quaternion).add(a.position); };
       if (!i && xrArms) { for (const h of [0, 1]) { const w = xrArms[h]; if (w?.kind) this.arms.hold(0, h, w.kind, palm(h), w.q, dt, { ...w, stiff: true }); } return; }
       const dir = i ? r.bot.d.point : r.aim; if (!dir || s.tumble > 0) return; r.weapon === 'sword' ? bladeTurn(dir, r.swing, r.way, Q2) : lookQ(dir, Q2); this.arms.hold(i, 1, r.weapon, palm(1), Q2, dt, { draw: r.draw, fast: r.swing != null ? 1 : 0, stiff: r.swing != null });
     });

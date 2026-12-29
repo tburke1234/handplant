@@ -1,5 +1,5 @@
-# Sculpts the hand and the duck: smooth blended volumes, meshed, thinned and shaded.
-# python tools/art/things.py hand assets/hand.bin     python tools/art/things.py duck assets/duck.bin
+# Sculpts the ducks: smooth blended volumes, meshed, thinned and shaded.
+# python tools/art/things.py duck assets/duck.bin
 import sys, json, numpy as np, bpy
 from skimage.measure import marching_cubes
 A=lambda *v: np.array(v,np.float32); ln=lambda a: np.sqrt((a*a).sum(-1)); ss=lambda a,b,x: (lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
@@ -34,68 +34,6 @@ def pack(parts,extra,out):
             if q in p: d[q]=put(p[q].astype('u1'))
         meta.append(d); print(p['name'],k,len(p['t']))
     j=json.dumps([meta,extra]).encode(); j+=b' '*(-(len(j)+4)%4); open(out,'wb').write(len(j).to_bytes(4,'little')+j+blob); print('bytes',len(j)+len(blob))
-
-# ================================================================ right hand, palm down on y=0, fingers to -z, wrist at (0,.049,.094)
-FING=[(-.0405,-.115,.098),(-.0138,-.030,.109),(.0133,.055,.101),(.0385,.165,.081)]; MCP=-.044; FR=[(.0150,.0126),(.0155,.0128),(.0149,.0124),(.0130,.0110)]
-def chain(i): x,a,l=FING[i]; n=np.hypot(1,a); ux,uz=a/n,-1/n; P=lambda s,y:(x+ux*s*l,y,MCP+(0,-.002,.002,.009)[i]+uz*s*l); return [P(0,.0318),P(.45,.0290),P(.76,.0195),P(1.0,.0122)],A(ux,0,uz)
-THUMB=[(-.036,.0300,.038),(-.0685,.0275,.006),(-.0900,.0200,-.026),(-.1000,.0142,-.050)]; TR=[.0215,.0178,.0158,.0130]
-def nailframe(i):
-    if i<4: P,u=chain(i); return A(*P[3]),u,(.0112,.0084) if i<3 else (.0098,.0074)
-    u=A(*THUMB[3])-A(*THUMB[2]); u=A(u[0],0,u[2])/np.hypot(u[0],u[2]); return A(*THUMB[3]),u,(.0122,.0098)
-def nail(f,p,i): # a curved plate set into the last joint
-    t,u,(rz,rx)=nailframe(i); s=np.cross(A(0,1,0),u); r=p-t; a,b,h=r@u,r@s,r[...,1]; n=np.maximum(ln(np.stack([(a-.0010)/rz,b/rx],-1))-1,-1)*.009; hi=.0107 if i<3 else .0094 if i==3 else .0113; top=h-(hi-.40*b*b/.011-.5*np.maximum(a,0)-.10*np.maximum(-a,0)); f=np.where(n<.004,sm(f,np.maximum(np.maximum(n,top-.0010),-(h-.002)),.0010),f); return f+.0009*np.exp(-(n/.0011)**2)*(h>.002)
-def fingers(p):
-    out=None
-    for i in range(4):
-        P,u=chain(i); r0,r1=FR[i]; f=path(p,P,[r0*1.04,r0*.97,r1*1.02,r1*.92]); f=sm(f,ell(p,(P[0][0],P[0][1]+.002,P[0][2]),(.0160,.0150,.0170)),.012); f=sm(f,ell(p,(P[1][0],P[1][1]+.0012,P[1][2]),(r0*1.07,r0*1.04,r0*1.05)),.006)
-        f=sm(f,ell(p,(P[3][0]-u[0]*.003,.0108,P[3][2]-u[2]*.003),(r1*1.02,.0104,r1*1.10)),.006); f=sm(f,ell(p,(P[1][0]*.5+P[2][0]*.5,.0185,P[1][2]*.5+P[2][2]*.5),(r0*.86,.0110,.0150)),.008)
-        for j,(am,ww,wl) in {1:(.00026,.0062,.0046),2:(.00020,.0045,.0040)}.items(): s=(p-A(*P[j]))@u; f=f+am*np.cos(s*2*np.pi/wl)*np.exp(-(s/ww)**2)*ss(P[j][1]-.002,P[j][1]+.008,p[...,1])
-        for j in (1,2): s=(p-A(*P[j]))@u; f=f+.0011*np.exp(-(s/.0012)**2)*ss(P[j][1]-.004,P[j][1]-.010,p[...,1])      # the fold underneath
-        f=nail(f,p,i); out=f if out is None else np.minimum(out,f)
-    return out
-def thumb(p):
-    f=path(p,THUMB,TR); f=sm(f,ell(p,A(*THUMB[1])+A(0,.001,0),(.0188,.0182,.0188)),.006); f=sm(f,ell(p,A(*THUMB[3])+A(.001,-.0015,.004),(.0136,.0118,.0150)),.006)
-    u=A(*THUMB[3])-A(*THUMB[2]); u/=ln(u); s=(p-A(*THUMB[2]))@u; f=f+.0002*np.cos(s*2*np.pi/.0040)*np.exp(-(s/.007)**2)*ss(.018,.028,p[...,1]); return nail(f,p,4)
-def palm(p):
-    d=rbox(p,(0,.0285,.016),(.0540,.0245,.0600),.0225); d=sm(d,ell(p,(0,.039,-.004),(.050,.018,.052)),.018); d=sm(d,cap(p,(0,.044,.052),(0,.049,.106),.0345,.0370),.03)
-    d=sm(d,ell(p,(-.034,.018,.034),(.0285,.0180,.038)),.014); d=sm(d,ell(p,(.036,.018,.036),(.0215,.0178,.040)),.014); return cut(d,ell(p,(.002,-.006,.004),(.026,.0125,.030)),.010)
-def band(p): q=np.stack([palm(p)-.0062+.004,np.abs(p[...,2]-.0800)-.0205+.004],-1); return ln(np.maximum(q,0))+np.minimum(q.max(-1),0)-.004+.0005*np.cos(p[...,2]*2*np.pi/.0051)*ss(.004,.0055,palm(p))
-def skin(p):
-    d=sm(palm(p),fingers(p),.013); d=sm(d,thumb(p),.015)
-    for i in range(4): P,_=chain(i); d=sm(d,path(p,[(P[0][0]*.45,.0515,.050),(P[0][0]*.8,.0500,.0),(P[0][0],.0455,MCP)],[.0040,.0044,.0034]),.012)     # tendons
-    return d
-LINES=[[(.050,.004,-.028),(.018,.003,-.024),(-.012,.003,-.034),(-.028,.003,-.050)],[(-.054,.006,-.006),(-.020,.004,-.004),(.018,.005,.012),(.038,.003,.030)],[(-.054,.006,-.004),(-.026,.004,.006),(-.013,.003,.026),(-.011,.002,.050)]]
-hand=lambda p: np.minimum(skin(p),band(p))
-def tones(v): # how the skin's own colour changes over the hand: redder knuckles and tips, paler palm. 1/1.25 = plain skin
-    c=np.tile(A(1,1,1),(len(v),1)); mixc=lambda t,k: c.__iadd__((A(*k)-c)*np.clip(t,0,1)[:,None]); mixc(ss(.020,.006,v[:,1])*.7,(1.10,1.02,.98))
-    for i in range(5):
-        P=chain(i)[0] if i<4 else THUMB
-        for j,r,k in ((0,.018,.6),(1,.014,.95),(2,.012,.7),(3,.016,.95)): mixc(np.exp(-(ln(v-A(*P[j])-A(0,.010 if j<3 else 0,0))/r)**2)*k,(1.06,.74,.64))
-    for pts in LINES: mixc(np.exp(-(np.maximum(path(v,pts,[.0006]*4),0)/.0019)**2)*.8,(.80,.60,.52))      # lines of the palm
-    return c/1.25
-def joints():
-    J=[]
-    for i in range(4):
-        P,u=chain(i); ax=-np.cross(A(0,1,0),-u)
-        for j in range(3): J.append(dict(p=[P[j][0],P[j][1]-(.004 if j==0 else .003),P[j][2]],a=ax.tolist(),up=[0,1,0],l=float(ln(A(*P[j+1])-A(*P[j])))))
-    u=A(*THUMB[2])-A(*THUMB[0]); u/=ln(u); c=-np.cross(A(0,1,0),-u); ax=[A(0,-.62,.80)*1.0,c*.62+A(0,-.78,0),c*.62+A(0,-.78,0)]
-    for j in range(3): a=ax[j]/ln(ax[j]); J.append(dict(p=list(THUMB[j]),a=a.tolist(),up=[0,1,0],l=float(ln(A(*THUMB[j+1])-A(*THUMB[j])))))
-    for q,t in zip(J[2::3],[chain(i)[0][3] for i in range(4)]+[THUMB[3]]): q['tip']=list(map(float,t))
-    return [{k:[round(float(x),5) for x in v] if isinstance(v,(list,tuple)) else round(v,5) for k,v in q.items()} for q in J]
-def weights(v):
-    D=np.stack([path(v,chain(i)[0],[.015]*4) for i in range(4)]+[path(v,THUMB,[.017]*4)],1); w=np.exp(-(D-D.min(1,keepdims=True))/.0022); w/=w.sum(1,keepdims=True); W=np.zeros((len(v),16)); W[:,0]=0
-    for i in range(5):
-        P=[A(*q) for q in (chain(i)[0] if i<4 else THUMB)]; k=[]
-        for j in range(3):
-            a=P[max(0,j-1)]; u=P[j+1]-a; u[1]=0; u/=ln(u); s=(v-P[j])@u; b=(.015,.0085,.0075)[j] if i<4 else (.028,.012,.009)[j]; k.append(ss(-b-(.002 if j==0 else 0),b,s))
-        if i==4: k[0]=k[0]*ss(-.012,-.052,v[:,0])
-        k[1]*=k[0]; k[2]*=k[1]; W[:,0]+=w[:,i]*(1-k[0]); W[:,1+3*i]+=w[:,i]*(k[0]-k[1]); W[:,2+3*i]+=w[:,i]*(k[1]-k[2]); W[:,3+3*i]+=w[:,i]*k[2]
-    o=np.argsort(-W,1)[:,:4]; q=np.take_along_axis(W,o,1); q/=q.sum(1,keepdims=True); q=np.round(q*255).astype(int); q[:,0]+=255-q.sum(1); return o,q
-def make_hand(out):
-    parts=[]
-    for name,h,tris in (('hand',.0015,8000),('far',.0026,1500)):
-        d=build(hand,(-.130,-.006,-.172),(.080,.100,.110),h,tris); d['name']=name; d['c']=tones(d['v']); d['si'],d['sw']=weights(d['v']); parts.append(d)
-    pack(parts,dict(joints=joints(),nails=[[round(float(x),5) for x in (*t,u[0],u[2],*r)] for t,u,r in map(nailframe,range(5))]),out)
 
 # ================================================================ rubber duck, facing -z, middle of the body at the origin
 YEL,DEEP,ORG,BLUSH=hexc('ffdc26'),hexc('ffbb12'),hexc('ff7a1c'),hexc('ff9a3a')
@@ -163,4 +101,4 @@ def make_duck(out):
         parts.append(join([b,f,B,J]+eyes(22 if q==1 else 10),'duck'+tag)); T=build(tuft,(-.05,.235,-.12),(.05,.325,-.01),h*.6,tr(700),allof,steps=((.006,.7),)); T['c']=np.tile(YEL,(len(T['v']),1)); parts.append(join([mark(T,1)],'tuft'+tag))
         for name,ps in hats(q): parts.append(join(ps,name+tag))
     pack(parts,dict(eye=[list(map(float,EYE)),EN.tolist()]),out)
-dict(hand=make_hand,duck=make_duck)[sys.argv[1]](sys.argv[2])
+dict(duck=make_duck)[sys.argv[1]](sys.argv[2])
