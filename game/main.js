@@ -1,25 +1,25 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=17';
-import { INK } from './geo.js?v=17';
-import { Skater } from './skater.js?v=17';
-import { Driver } from './driver.js?v=17';
-import { Avatar } from './avatar.js?v=17';
-import { Hud } from './hud.js?v=17';
-import { Post } from './post.js?v=17';
-import { SEA, WAVES, slice, level } from './wave.js?v=17';
-import { Sound } from './audio.js?v=17';
-import { Demo } from './demo.js?v=17';
-import { Burn } from './burn.js?v=17';
-import { Modes, GAMES } from './modes.js?v=17';
-import { PIECES } from './build.js?v=17';
-import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=17';
-import { BLADE } from './weapons.js?v=17';
-import { Stage } from './stage.js?v=17';
-import { sdf } from './park.js?v=17';
-import { SELF } from './avatar.js?v=17';
-import { SPAWN } from './park.js?v=17';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=17';
+import { buildScene } from './scene.js?v=18';
+import { INK } from './geo.js?v=18';
+import { Skater, ahead } from './skater.js?v=18';
+import { Driver } from './driver.js?v=18';
+import { Avatar } from './avatar.js?v=18';
+import { Hud } from './hud.js?v=18';
+import { Post } from './post.js?v=18';
+import { SEA, WAVES, slice, level } from './wave.js?v=18';
+import { Sound } from './audio.js?v=18';
+import { Demo } from './demo.js?v=18';
+import { Burn } from './burn.js?v=18';
+import { Modes, GAMES } from './modes.js?v=18';
+import { PIECES } from './build.js?v=18';
+import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=18';
+import { BLADE } from './weapons.js?v=18';
+import { Stage } from './stage.js?v=18';
+import { sdf } from './park.js?v=18';
+import { SELF } from './avatar.js?v=18';
+import { SPAWN } from './park.js?v=18';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=18';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -52,7 +52,7 @@ const PLACES = { hill: ['the mountain', 'Mountain'], park: ['the park', 'Park'] 
 const THINGS = [
   ...Object.entries(PIECES).map(([id, k], i) => ({ id, key: String(i + 1), name: k.name, brief: () => k.brief })),
   { id: 'rider', key: '7', name: 'Add a rider', brief: () => modes.riders.length > modes.count ? 'Tap to send them away' : `${modes.riders.length - 1} with you now` },
-  { id: 'ball', key: '8', name: 'Beach ball', brief: () => mode === 'xr' ? 'Grab it, throw it, hit it' : 'Throw one' },
+  { id: 'ball', key: '8', name: 'Beach ball', brief: () => 'Throw one' },
   ...Object.entries(ARMS).map(([id, k], i) => ({ id, key: ['9', '0', 'V'][i], name: k.name, brief: () => modes.you.weapon === id ? 'Pick again to put it away' : k.brief, on: () => modes.you.weapon === id })),
   { id: 'moon', key: 'L', name: 'Moon gravity', brief: () => modes.moon ? 'On' : 'Jump really high', on: () => modes.moon },
   { id: 'fast', key: 'P', name: 'Super speed', brief: () => modes.fast ? 'On' : 'Go much faster', on: () => modes.fast },
@@ -67,7 +67,7 @@ async function use(id) {
   if (id === 'undo') { const did = { one: 'Taken away', back: 'All back again' }[b.undo()]; keep(); return tell(did || 'Nothing to undo', ''); }
   if (id === 'clear') { const n = modes.balls.list.length, did = b.clear() || n; modes.balls.clear(); keep(); return tell(did ? 'All cleared' : 'Nothing to clear', ''); }
   if (id === 'rider') { if (modes.riders.length > modes.count) { modes.leave(); return tell('Just you again', ''); } const n = modes.riders.length; await stage.ready(n); if (modes.game !== 'sandbox' || modes.riders.length !== n) return; const r = modes.join(); return r ? tell(r.name, 'Came to ride with you') : null; }
-  if (id === 'ball') { look2.set(0, 0, -1).applyQuaternion(mode === 'xr' ? xr.head.q : eye.quaternion).applyAxisAngle(UP, skater.yaw); const v = skater.off ? skater.foot.v : skater.vel; tmp.copy(skater.headW).addScaledVector(look2.setY(mode === 'xr' ? 0 : look2.y).normalize(), mode === 'xr' ? 0.85 : 0.9); tmp2.copy(v); if (mode === 'xr') { tmp.y -= 0.1; tmp2.y += 1.6; } else { tmp2.addScaledVector(look2, 9); tmp2.y += 2.2; } const o = modes.balls.add(tmp, tmp2); if (mode !== 'xr') o.by = modes.you; return tell('Beach ball', mode === 'xr' ? 'Grab it and throw it' : ''); }
+  if (id === 'ball') { look2.set(0, 0, -1).applyQuaternion(mode === 'xr' ? xr.head.q : eye.quaternion).applyAxisAngle(UP, skater.yaw); const v = skater.off ? skater.foot.v : skater.vel; tmp.copy(skater.headW).addScaledVector(look2.setY(mode === 'xr' ? 0 : look2.y).normalize(), mode === 'xr' && skater.off ? 0.85 : 0.9); tmp2.copy(v); if (mode === 'xr' && skater.off) { tmp.y -= 0.1; tmp2.y += 1.6; } else { tmp2.addScaledVector(look2, 9); tmp2.y += 2.2; } const o = modes.balls.add(tmp, tmp2); if (mode !== 'xr' || !skater.off) o.by = modes.you; return tell('Beach ball', mode === 'xr' && skater.off ? 'Grab it and throw it' : ''); }
   if (id === 'moon' || id === 'fast') { modes[id] = !modes[id]; modes.feel(); return tell(id === 'moon' ? 'Moon gravity' : 'Super speed', modes[id] ? 'On' : 'Off'); }
   if (id === 'where') { const n = modes.riders.length - 1, w = modes.you.weapon; modes.where = nextPlace(); store.set('where', modes.where); await begin('sandbox'); for (let i = 0; i < n; i++) modes.join(); if (w) modes.gear(modes.you, w); tools(); }
 }
@@ -105,23 +105,23 @@ $('bookb').onclick = () => openBook(true); $('bookx').onclick = () => openBook(f
 
 // ---------------------------------------------------------------- learning by doing
 const LESSON = {
-  xr: ['Touch the board and your hands lock on.\nReach one down beside it and push', 'Press A or X to jump,\nor lift a hand and hit the tail', 'In the air, hold a trigger and flick,\nor tip the board over with your hands', 'Tip or twist the board\nwith your hands to turn', 'Press B or Y to get off,\nthen hold a trigger to grab and climb', 'Click the left stick\nto play the other games'],
+  xr: ['Swing an arm back to push,\nor hold the left stick up', 'Press A to jump,\nor pull both hands up fast', 'In the air, flick a hand\nor the left stick to flip', 'You go where you look.\nLeft stick back brakes', '', 'Click the left stick\nto play the other games'],
   keys: ['Hold a mouse button and swing the mouse back to push', 'Press Space to jump', 'In the air, hold a mouse button and flick to flip the board', 'Look where you want to go', 'Press B to get off, then swing the mouse to run and climb', 'Press Esc to play the other games'],
   touch: ['Push the left stick up to go', 'Hold Jump, then let go', 'In the air, swipe on Jump to flip the board', 'Steer with the left stick. Drag anywhere to look', 'Tap Get off to run and climb', 'Tap Menu to play the other games'],
 };
 let step = 0, pushes = 0, turnT = 0;
-const SHOOT = { gun: { xr: 'Point a hand and hold the trigger.\nX swaps weapon', keys: 'Hold the right mouse button to shoot. The mouse wheel swaps weapon', touch: 'Hold Shoot to fire where you look' }, bow: { xr: 'Hold a trigger, pull that hand back\nand let go. X swaps weapon', keys: 'Hold the right mouse button to draw, then let go', touch: 'Hold Draw, then let go' }, sword: { xr: 'Swing it at them. The trigger\nleaps at them. X swaps weapon', keys: 'Right mouse button swings, and leaps if they are close', touch: 'Tap Swing. It leaps if they are close' } };
-const RIDE = { xr: 'Push the snow with a hand to go.\nTip or twist the board to turn', keys: 'Hold a mouse button and swing back to push. Look where you want to go', touch: 'Left stick: up to push, sideways to turn' }, MAKE = { xr: 'Click the left stick for riders, weapons,\nballs, jumps and more', keys: 'Press the keys on the left for jumps, riders, weapons and more', touch: 'Tap Add things for jumps, riders, weapons and more' };
-const SURF = { paddle: { xr: 'Reach down and push the water back.\nPoint along the beach when a wave comes', keys: 'Hold a mouse button and swing back to paddle. The wave picks you up', touch: 'Stick up to paddle. The wave picks you up' }, ride: { xr: 'Lean or turn the board: up the wave,\nthen back down. Slap the ducks', keys: 'Look up the wave to climb, then down it. Space jumps', touch: 'Stick turns you up and down the wave' }, foam: { xr: 'Crouch: the board dives under the foam', keys: 'Hold Space to dive under the foam', touch: 'Hold jump to dive under the foam' }, swim: { xr: 'Swim with your arms.\nTouch the board to get back on', keys: 'W or swing the mouse to swim, Space dives. E gets you on the board', touch: 'Stick to swim, jump dives. The board button gets you on it' } };
+const SHOOT = { gun: { xr: 'Point it and hold the trigger.\nX swaps weapon', keys: 'Hold the right mouse button to shoot. The mouse wheel swaps weapon', touch: 'Hold Shoot to fire where you look' }, bow: { xr: 'Hold a trigger, pull that hand back\nand let go. X swaps weapon', keys: 'Hold the right mouse button to draw, then let go', touch: 'Hold Draw, then let go' }, sword: { xr: 'Swing it at them. The trigger\nleaps at them. X swaps weapon', keys: 'Right mouse button swings, and leaps if they are close', touch: 'Tap Swing. It leaps if they are close' } };
+const RIDE = { xr: 'Swing an arm back to push.\nYou go where you look', keys: 'Hold a mouse button and swing back to push. Look where you want to go', touch: 'Left stick: up to push, sideways to turn' }, MAKE = { xr: 'Click the left stick for riders, weapons,\nballs, jumps and more', keys: 'Press the keys on the left for jumps, riders, weapons and more', touch: 'Tap Add things for jumps, riders, weapons and more' };
+const SURF = { paddle: { xr: 'Reach down and push the water back.\nLook along the beach when a wave comes', keys: 'Hold a mouse button and swing back to paddle. The wave picks you up', touch: 'Stick up to paddle. The wave picks you up' }, ride: { xr: 'Look up the wave to climb,\nthen down it. A jumps', keys: 'Look up the wave to climb, then down it. Space jumps', touch: 'Stick turns you up and down the wave' }, foam: { xr: 'Crouch: the board dives under the foam', keys: 'Hold Space to dive under the foam', touch: 'Hold jump to dive under the foam' }, swim: { xr: 'Swim with your arms.\nTouch the board to get back on', keys: 'W or swing the mouse to swim, Space dives. E gets you on the board', touch: 'Stick to swim, jump dives. The board button gets you on it' } };
 // how loud the nearest breaking water is
 const roar = () => { const p = skater.off ? skater.headW : skater.pos; let r = 0; for (const w of WAVES) { if (w.b < 0.5) continue; const k = slice(w, p.x), d = Math.hypot(p.z - w.z, Math.max(0, k.s + 2)); r = Math.max(r, (1 - w.spent * 0.8) * Math.exp(-d / 13)); } return r; };
-const lesson = () => mode === 'menu' || !shut ? '' : modes.on ? modes.you.weapon && armed < 3 ? SHOOT[modes.you.weapon][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'sandbox' && !modes.builder.list.length && modes.riders.length < 2 && !modes.balls.list.length ? MAKE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'surf' ? (k => k ? SURF[k][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : '')(modes.waves > 4 ? '' : modes.lesson()) : modes.game === 'snow' && modes.you.far < 30 && !modes.you.done ? RIDE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? mode === 'xr' ? 'Press B or Y to call your board' : coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
+const lesson = () => mode === 'menu' || !shut ? '' : mode === 'xr' && skater.off && modes.game !== 'surf' && !modes.fell ? skater.tumble ? '' : 'Touch your board to get back on, or press B.\nSqueeze to grab and climb' : modes.on ? modes.you.weapon && armed < 3 ? SHOOT[modes.you.weapon][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'sandbox' && !modes.builder.list.length && modes.riders.length < 2 && !modes.balls.list.length ? MAKE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'surf' ? (k => k ? SURF[k][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : '')(modes.waves > 4 ? '' : modes.lesson()) : modes.game === 'snow' && modes.you.far < 30 && !modes.you.done ? RIDE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
 function learn(e, dt) {
   if (modes.on) return; if (step === 5 && (turnT += dt) > 12) step = 6;
-  if (step === 0 && skater.hands.some(h => h.pushing > 0.14)) { pushes += dt * 3; if (pushes > 1) step = 1; }
+  if (step === 0 && (skater.hands.some(h => h.pushing > 0.14) || mode === 'xr' && skater.speed > 3)) { pushes += dt * 3; if (pushes > 1) step = 1; }
   if (step === 1 && e.some(x => x.type === 'pop')) step = 2; else if (step === 2 && e.some(x => x.type === 'trick' && /flip|shove|Impossible/i.test(x.name))) step = 3;
   if (step === 3 && Math.abs(skater.steer) > 0.4 && skater.speed > 1) { turnT += dt; if (turnT > 0.6) step = 4; }
-  if (step === 4 && skater.off && skater.offAge > 1) { { step = 5; turnT = 0; say('You\u2019ve got it', `${TOTAL} tricks to land`, INK.mustard); } }
+  if (step === 4 && (mode === 'xr' || skater.off && skater.offAge > 1)) { { step = 5; turnT = 0; say('You\u2019ve got it', `${TOTAL} tricks to land`, INK.mustard); } }
 }
 function say(big, small = '', tone) { hud.say(big, small, tone); if (mode !== 'xr') { $('big').textContent = big; $('small').textContent = small; $('shout').classList.remove('go'); void $('shout').offsetWidth; $('shout').classList.add('go'); } }
 
@@ -134,14 +134,14 @@ function handle(events) {
     const busy = hush > 0 || modes.game === 'tag' || modes.game === 'blast';
     if (e.type === 'trick') { const c = skater.combo, isNew = !found.has(e.name) && BOOK.some(g => g[1].includes(e.name)); if (isNew) { found.add(e.name); store.set('found', [...found].join('|')); } if (!busy) say(e.label, c.names.length > 1 ? `${Math.round(c.pts)} × ${Math.min(12, c.names.length)}` : isNew ? `New trick, ${found.size} of ${TOTAL}` : `+${e.pts}`); }
     if (e.type === 'bank' && e.mult > 1 && !busy) say(`+${e.total.toLocaleString('en')}`, e.names.slice(-4).join(' + '), INK.mustard);
-    if (e.type === 'bail' && !(busy || e.why === 'shot')) { const T = { wall: ['Slam', 'Walls win'], sideways: ['Slam', 'Land facing the way you roll'], drop: ['Slam', 'Too high to land flat'], edge: ['Slam', 'Level the board before you land'] }[e.why] || ['Bail', 'Flip earlier, or go higher']; say(T[0], T[1], INK.coral); kick = 1; }
+    if (e.type === 'bail' && !(busy || e.why === 'shot')) { const T = { wall: ['Slam', 'Walls win'], sideways: ['Slam', 'Land facing the way you roll'], drop: ['Slam', 'Too high to land flat'], climb: ['Climb it', 'Squeeze to hold on'] }[e.why] || ['Bail', 'Flip earlier, or go higher']; say(T[0], T[1], INK.coral); kick = 1; }
     if (e.type === 'duck' && e.left === 0) { const t = Math.round((performance.now() - startT) / 1000); setTimeout(() => say('Every duck', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, INK.mustard), 900); setTimeout(freshDucks, 6000); }
   }
 }
 function freshDucks() { for (const k of skater.ducks) { k.hit = 0; k.pos.copy(k.home); } skater.duckCount = 0; startT = performance.now(); }
 
 // ---------------------------------------------------------------- headset
-const xr = { head: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, wish: { aim: [0, 0] }, hands: [-1, 1].map(() => ({ p: new THREE.Vector3(), q: new THREE.Quaternion(), trigger: false, grip: false, stick: [0, 0], valid: false, pad: null })), settle: 0, arm: [0, 1].map(() => ({ dir: new THREE.Vector3(0, 0, -1), q: null, beam: null, arc: null, tip: null })), string: 1, pulling: false, list: null, turnArmed: true, flipArmed: true, tall: 0, btn: {} };
+const xr = { head: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, wish: { aim: [0, 0] }, hands: [-1, 1].map(() => ({ p: new THREE.Vector3(), q: new THREE.Quaternion(), trigger: false, grip: false, stick: [0, 0], valid: false, pad: null })), settle: 0, arm: [0, 1].map(() => ({ dir: new THREE.Vector3(0, 0, -1), q: null, beam: null, arc: null, tip: null })), string: 1, armed: 1, pulling: false, list: null, turnArmed: true, flipArmed: true, tall: 0, btn: {} };
 const palmTurn = [-1, 1].map(s => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), s * Math.PI / 2));
 const buzz = (side, k, ms) => { const p = xr.hands[side < 0 ? 0 : 1].pad, a = p?.hapticActuators?.[0] || p?.vibrationActuator; try { a?.pulse ? a.pulse(Math.min(1, k), ms) : a?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: k }); } catch { /* no rumble */ } };
 const GAME_IDS = Object.keys(GAMES), GAMES_ROW = { name: 'Other games', brief: 'Leave the sandbox' }, thingRows = () => [...THINGS.map(t => ({ name: nameOf(t), brief: t.brief(), on: !!t.on?.() })), GAMES_ROW], BUILD_IDS = [...THINGS.map(t => t.id), 'games'];
@@ -171,11 +171,12 @@ function readHeadset(frame, dt) {
   headsetBalls(dt); if (xr.list == null) headsetArms(dt); else if (modes.you.weapon) for (const h of xr.hands) h.trigger = false;
   // put the headset on late, or sat down? take the new height once it has held still
   xr.tall = Math.abs(xr.head.p.y - skater.eyeY) > 0.32 ? xr.tall + dt : 0; if (xr.tall > 2.5) { xr.tall = 0; stand(false); }
-  // left stick: steer and manual on the ground, flips in the air. Right stick: turn your view
-  const w = xr.wish, [lx, ly] = L.stick, big = Math.hypot(lx, ly); w.flip = null; w.board = board; w.pop = jump && skater.supported ? 0.8 : 0; w.steer = skater.supported ? lx : 0; w.aim = [0, skater.supported && ly > 0.5 ? -ly : 0];
+  // left stick: up rolls you, back brakes, and in the air it flips the board. Right stick: turn your view, or back for a manual. Where you look steers
+  const w = xr.wish, [lx, ly] = L.stick, big = Math.hypot(lx, ly); w.flip = null; w.board = board; w.pop = jump && !skater.off ? 0.8 : 0; w.steer = 0; w.brake = skater.supported && modes.game !== 'surf' && ly > 0.5 && Math.abs(lx) < 0.8; { const [rx, ry] = R.stick; w.aim = [0, skater.supported && Math.abs(ry) > 0.5 && Math.abs(ry) > Math.abs(rx) ? -ry : 0]; }
+  if (board && !skater.off) { buzz(-1, 0.3, 40); buzz(1, 0.3, 40); say('Stay on', 'Only a crash gets you off'); }
   { const g = clamp((-ly - 0.25) / 0.6, 0, 1); if (g && Math.abs(lx) < 0.92) skater.cruise(g, dt); }      // left stick up rolls you along, so your hands are free
   if (skater.supported) xr.flipArmed = big < 0.4; else if (big < 0.35) xr.flipArmed = true; else if (big > 0.75 && xr.flipArmed) { xr.flipArmed = false; w.flip = flipFor(lx, -ly); }
-  const x = R.stick[0], q = clamp((Math.abs(x) - 0.18) / 0.82, 0, 1), goal = -Math.sign(x) * q * q * 2.3; xr.turnV = damp(xr.turnV || 0, goal, goal ? 9 : 14, dt); if (Math.abs(xr.turnV) > 0.01) skater.turn(xr.turnV * dt);
+  const x = Math.abs(R.stick[0]) > Math.abs(R.stick[1]) ? R.stick[0] : 0, q = clamp((Math.abs(x) - 0.18) / 0.82, 0, 1), goal = -Math.sign(x) * q * q * 2.3; xr.turnV = damp(xr.turnV || 0, goal, goal ? 9 : 14, dt); if (Math.abs(xr.turnV) > 0.01) skater.turn(xr.turnV * dt);
   return xr;
 }
 // where each hand points, steadied: it holds still when you do and keeps up when you move
@@ -192,28 +193,29 @@ function headsetBalls(dt) {
 }
 // your real hands hold real weapons
 function headsetArms(dt) {
-  const y = modes.you, kind = y.weapon, ready = !!kind && !y.down && !(skater.tumble > 0), [L, R] = xr.hands; modes.lock = null; for (const i of [0, 1]) { const w = xr.arm[i], h = xr.hands[i]; w.kind = ready && h.valid && !skater.hands[i].on && !(w.busy > 0) ? kind : null; w.beam = w.arc = null; w.draw = 0; w.nocked = false; skater.hands[i].armed = !!w.kind; if (kind === 'sword' && h.valid) w.q = (w.q || new THREE.Quaternion()).setFromAxisAngle(UP, skater.yaw).multiply(h.q); }
+  const y = modes.you, kind = y.weapon, ready = !!kind && !y.down && !(skater.tumble > 0), [L, R] = xr.hands; modes.lock = null; if (kind && kind !== 'bow' && !skater.off) for (const i of [0, 1]) { const h = xr.hands[i]; if (i !== xr.armed && h.valid && (h.pull || h.squeeze) && !xr.hands[1 - i].pull) { xr.armed = i; h.spent = true; h.trigger = false; buzz(i ? 1 : -1, 0.4, 30); } }      // riding, one hand holds it and the other stays on the board. Squeeze the other one to swap
+  for (const i of [0, 1]) { const w = xr.arm[i], h = xr.hands[i], s = skater.hands[i]; s.free = ready && !skater.off && h.valid && (kind === 'bow' || i === xr.armed); w.kind = ready && h.valid && (skater.off ? !s.on : s.free) && !(w.busy > 0) ? kind : null; w.beam = w.arc = null; w.draw = 0; w.nocked = false; skater.hands[i].armed = !!w.kind; if (kind === 'sword' && h.valid) w.q = (w.q || new THREE.Quaternion()).setFromAxisAngle(UP, skater.yaw).multiply(h.q); }
   if (!kind) return; const pulls = xr.hands.map((h, i) => press2(i, h.trigger)); look2.set(0, 0, -1).applyQuaternion(xr.head.q).applyAxisAngle(UP, skater.yaw);
   if (ready && kind === 'gun') xr.hands.forEach((h, i) => {
-    if (!h.valid) return; const w = xr.arm[i], s = skater.hands[i], onBoard = !w.kind; if (onBoard && !h.trigger) return; const dir = onBoard ? look2 : w.dir, from = tmp3.copy(s.show).addScaledVector(dir, 0.24).addScaledVector(UP, onBoard ? 0.25 : 0.055), q = modes.pick(y, from, dir, 0.13); if (q) modes.lock = q;      // hands busy on the board? then it goes where you look
-    if (!onBoard) w.beam = { from: from.clone(), to: q ? tmp.copy(q.s.pos).lerp(q.s.headW, 0.6).clone() : march(from, dir, 40, tmp).clone(), hot: !!q, line: true };
+    if (!h.valid) return; const w = xr.arm[i], s = skater.hands[i], dir = w.dir; if (!w.kind) return; const from = tmp3.copy(s.show).addScaledVector(dir, 0.24).addScaledVector(UP, 0.055), q = modes.pick(y, from, dir, 0.13); if (q) modes.lock = q;
+    w.beam = { from: from.clone(), to: q ? tmp.copy(q.s.pos).lerp(q.s.headW, 0.6).clone() : march(from, dir, 40, tmp).clone(), hot: !!q, line: true };
     if (h.trigger) { if (q) modes.lead(y, q, from, tmp); else tmp.copy(dir); if (modes.fire(y, from.clone(), tmp.clone())) { armed++; buzz(s.side, 0.7, 45); const g = stage.arms.sets[i]; if (g) g.kick = 1; } }
   });
   else if (ready && kind === 'bow') {
     for (const i of [0, 1]) if (pulls[i] === 1 && !xr.pulling && xr.hands[i].valid) { xr.pulling = true; xr.string = i; xr.drawn = 0; xr.tick = 0; } const j = xr.string, S = xr.hands[j], H = xr.hands[1 - j], w = xr.arm[1 - j], hold = skater.hands[1 - j]; xr.arm[j].kind = null; skater.hands[j].armed = xr.pulling; if (!S.valid || !H.valid) { xr.pulling = false; return; }
     if (xr.pulling) { const far = clamp((S.p.distanceTo(H.p) - 0.17) / 0.4, 0, 1); xr.drawn = Math.min(far, xr.drawn + dt * 4.5); y.draw = xr.drawn; if (Math.abs(far - xr.tick) > 0.12) { xr.tick = far; buzz(skater.hands[j].side, 0.12 + far * 0.25, 14); }
       if (S.p.distanceTo(H.p) > 0.12) { tmp.subVectors(H.p, S.p).normalize().applyAxisAngle(UP, skater.yaw); const u = clamp(xr.drawn * 3, 0, 1); w.dir.lerp(tmp, u).normalize(); tmp2.set(0, 1, 0).applyQuaternion(w.q); if (Math.abs(tmp2.dot(w.dir)) > 0.95) tmp2.copy(UP); w.q.setFromRotationMatrix(M4.lookAt(ORIGIN, w.dir, tmp2)); } }      // aimed along both hands, like a real one
-    const from = tmp3.copy(hold.show).addScaledVector(w.dir, 0.1), pw = Math.max(0.3, y.draw), q = xr.pulling ? modes.pick(y, from, w.dir, 0.15) : null; if (q) { modes.lock = q; modes.lead(y, q, from, look, pw); } else look.copy(w.dir); w.kind = hold.on && !xr.pulling ? null : 'bow'; w.draw = y.draw; w.nocked = true; if (xr.pulling && y.draw > 0.15) w.arc = { from: from.clone(), dir: look.clone(), v: paceOf('bow', pw), fall: ARMS.bow.fall };
+    const from = tmp3.copy(hold.show).addScaledVector(w.dir, 0.1), pw = Math.max(0.3, y.draw), q = xr.pulling ? modes.pick(y, from, w.dir, 0.15) : null; if (q) { modes.lock = q; modes.lead(y, q, from, look, pw); } else look.copy(w.dir); w.kind = 'bow'; w.draw = y.draw; w.nocked = true; if (xr.pulling && y.draw > 0.15) w.arc = { from: from.clone(), dir: look.clone(), v: paceOf('bow', pw), fall: ARMS.bow.fall };
     if (xr.pulling && !S.trigger) { xr.pulling = false; if (y.draw > 0.22 && modes.fire(y, from.clone(), look.clone(), y.draw)) { armed++; buzz(-1, 0.9, 55); buzz(1, 0.9, 55); } y.draw = 0; }
   } else if (ready) xr.hands.forEach((h, i) => {
     const w = xr.arm[i], s = skater.hands[i]; if (!h.valid) { w.tip = null; return; } tmp.set(0, 0, -BLADE).applyQuaternion(h.q).add(h.p); const v = w.tip ? tmp2.subVectors(tmp, w.tip).length() / Math.max(dt, 0.004) : 0; (w.tip ||= new THREE.Vector3()).copy(tmp); (w.a0 ||= new THREE.Vector3()).copy(w.a1 ||= s.show.clone()); (w.b0 ||= new THREE.Vector3()).copy(w.b1 ||= s.show.clone()); w.a1.copy(s.show); w.b1.set(0, 0, -BLADE - 0.3).applyQuaternion(w.q).add(s.show); w.v = v > 40 ? 0 : damp(w.v || 0, v, 30, dt); w.fast = w.kind ? clamp((w.v - 1.6) / 4, 0, 1) : 0;
     if (w.kind && w.v > 1.8) { y.guard = Math.max(y.guard, 0.08); if (w.v > 4 && !(w.whoosh > 0)) { w.whoosh = 0.28; armed += 0.5; sound?.event({ type: 'swing', power: clamp(w.v / 12, 0.3, 0.9) }); } tmp2.applyAxisAngle(UP, skater.yaw); tmp2.lengthSq() > 1e-6 ? tmp2.normalize() : tmp2.copy(look2); const n = Math.min(6, Math.ceil(v * dt / 0.22)) || 1; if (modes.armed) for (let k = 1; k <= n; k++) if (modes.slice(y, tmp.lerpVectors(w.a0, w.a1, k / n), look.lerpVectors(w.b0, w.b1, k / n), tmp2)) { buzz(s.side, 1, 90); break; } } w.whoosh = (w.whoosh || 0) - dt;
-    const q = modes.pick(y, skater.headW, look2, 0.6); if (q && q.s.pos.distanceTo(skater.pos) < 7) modes.lock = q; if (pulls[i] === 1 && modes.leap(y, look2)) { armed++; buzz(s.side, 0.6, 60); }
+    const q = modes.pick(y, skater.headW, look2, 0.6); if (q && q.s.pos.distanceTo(skater.pos) < 7) modes.lock = q; if (pulls[i] === 1 && w.kind && modes.leap(y, look2)) { armed++; buzz(s.side, 0.6, 60); }
   });
   for (const h of xr.hands) h.trigger = false;
 }
 const press2 = (i, on) => { const was = xr.btn['t' + i]; xr.btn['t' + i] = on; return on && !was ? 1 : on ? 2 : 0; }, Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), M4 = new THREE.Matrix4(), ORIGIN = new THREE.Vector3();
-function stand(face, yaw = SPAWN.yaw) { skater.calibrate(xr.head.p); if (face) { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(xr.head.q); skater.roomYaw = Math.atan2(-f.x, -f.z); skater.yaw = yaw - skater.roomYaw; } skater.placeRig(); }
+function stand(face, yaw = SPAWN.yaw) { skater.calibrate(xr.head.p); if (face) { const f = ahead(xr.head.q, new THREE.Vector3()); skater.roomYaw = Math.atan2(-f.x, -f.z); skater.yaw = yaw - skater.roomYaw; } skater.placeRig(); }
 async function enterVR() {
   wake(); $('vr').disabled = true;
   try {
@@ -308,7 +310,7 @@ export function tick(dt, frame) {
   if (mode === 'menu') demo.update(dt); else if (mode === 'play') { readKeys(dt); skater.update(dt, driver.update(dt)); } else { const input = readHeadset(frame, dt); if (input) skater.update(dt, input); }
   if (mode === 'play') screenArm(dt); if (modes.on && mode !== 'menu') { modes.update(dt); for (const o of modes.out.splice(0)) heard(o); } hush -= dt; const events = skater.events.splice(0); handle(events); if (mode !== 'menu') learn(events, dt); if (skater.best > best) { best = skater.best; store.set('best', best); }
   avatar.update(skater, dt, park.follow(skater.pos, dt)); burn.snow = modes.snowy || modes.game === 'surf'; burn.wet = modes.game === 'surf'; for (const e of events) burn.event(e, skater); burn.update(skater, dt); if (mode === 'xr') { eye.position.copy(xr.head.p); eye.quaternion.copy(xr.head.q); } hud.board(skater, best, found.size, dt); hud.setTip(mode === 'xr' && xr.list == null ? lesson() : ''); hud.tick(dt);
-  skater.ducks.forEach((k, i) => { const m = ducks[i]; m.position.copy(k.pos); if (!k.hit) { m.position.y += Math.sin(clock * 2 + i) * 0.035; m.rotation.set(0, clock * 0.7 + i, 0); } else { m.rotation.x += dt * k.vel.length() * 1.5; m.rotation.y += dt * 2; } });
+  skater.ducks.forEach((k, i) => { const m = ducks[i]; m.position.copy(k.pos); if (!k.hit) m.position.y += Math.sin(clock * 2 + i) * 0.035; else { m.rotation.x += dt * k.vel.length() * 1.5; m.rotation.y += dt * 2; } if (m.visible) park.herd.live(m, dt, eye, k.hit, !k.hit); });
   rig.position.copy(skater.rig); rig.rotation.y = skater.yaw; rig.updateMatrixWorld(true); stage.update(modes, dt, eye, park.probe, mode === 'xr' ? xr.arm : null); stage.board(modes, mode === 'xr' && xr.list == null); xr.building ? stage.picker(mode === 'xr' && xr.list != null, xr.list, 'Do anything', thingRows(), 'pick') : stage.picker(mode === 'xr' && xr.list != null, xr.list);
   if (mode === 'xr') {
     headFwd.set(0, 0, -1).applyQuaternion(xr.head.q); const a = Math.atan2(-headFwd.x, -headFwd.z), d = Math.atan2(Math.sin(a - talk.rotation.y), Math.cos(a - talk.rotation.y)); if (xr.list == null || Math.abs(d) > 0.7 || (xr.listT = (xr.listT || 0) + dt) < 0.4) talk.rotation.y += d * Math.min(1, dt * (xr.list == null ? 3 : 7)); if (xr.list == null) xr.listT = 0; talk.position.set(xr.head.p.x, xr.head.p.y - 0.12, xr.head.p.z); vignette.material.uniforms.k.value = damp(vignette.material.uniforms.k.value, Math.max(clamp((skater.speed - 3) / 5, 0, 1) * 0.8, clamp((Math.abs(xr.turnV || 0) + Math.abs(skater.turnV || 0) - 0.5) / 1.6, 0, 1) * 0.7, skater.tumble > 0 ? 1 : 0), 4, dt);

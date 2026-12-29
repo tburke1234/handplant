@@ -1,9 +1,9 @@
 // The rider: a head, a body and two long arms. No legs, because the hands do the
 // standing. Posed every frame from the real head and hands.
 import * as THREE from '../vendor/three.module.min.js';
-import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=17';
-import { bytes } from './scene.js?v=17';
-import { TUNE } from './skater.js?v=17';
+import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=18';
+import { bytes } from './scene.js?v=18';
+import { TUNE } from './skater.js?v=18'; import { handSdf } from './park.js?v=18'; import { open, mirror, Fingers, skinPaint, SKIN } from './hand.js?v=18';
 const V = THREE.Vector3, HIDDEN_FROM_SELF = 5, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const YOU = { fur: '#37406b', face: '#e2b48c', helmet: '#f0553a', vest: '#f5b02e' };
 
@@ -13,14 +13,15 @@ const PAINT = {
   head: 'vec3 q=vec3(abs(o.x),o.yz); float f=min(el(o,vec3(0.,-.058,-.07),vec3(.09,.062,.075)),el(q,vec3(.042,.006,-.1),vec3(.052,.044,.07))); f+=.0022*sin(o.x*330.+o.y*170.)*sin(o.y*410.-o.z*250.); c=mix(FURC,FACE,ink(f)); c=mix(c,FACE*.8,ink(el(q,vec3(.14,-.01,.018),vec3(.02,.03,.024)))); c=mix(c,FACE*.22,ink(length(vec2(max(q.x-.03,0.),o.y+.078))-.0052)*step(o.z,-.06)); c*=1.-.35*smoothstep(.02,.0,el(q,vec3(.041,.006,-.098),vec3(.027,.03,.02))+.004)*step(o.z,-.05);',
   helmet: 'float cut=.052-o.y-.352*max(o.z-.03,0.); c=mix(CORAL,DARK,1.-ink(cut+.007)); if(cut<-.009) c=mix(c,CREAM,ink(abs(o.x)-.0135)); c=mix(c,DARK,ink(el(o,vec3(0.,.024,.04),vec3(.1295,.1335,.1395))));',
   body: 'float x=abs(o.x), hem=-.292+.012*cos(o.x*9.), v=max(o.y-(-.012-.55*max(.075-x,0.)*step(o.z,0.)-.12*max(.075-x,0.)),hem-o.y); v=max(v,x-.150-.12*clamp(-o.y-.09,0.,.1)); c=mix(FURC,MUST,ink(v)); c=mix(c,CORAL,ink(max(abs(o.y+.185)-.019,v))); c=mix(c,CREAM,ink(max(abs(o.y+.225)-.008,v))); c=mix(c,CREAM,ink(abs(v+.004)-.004));',
-  hand: 'float t=ink(-(o.z+(o.x<-.058&&o.z<.03?.012:.064))); c=mix(FACE*.92,FURC*1.2,t); c=mix(c,CORAL,ink(.064-o.z)); c=mix(c,CREAM,ink(abs(o.z-.064)-.004));',
+  hand: SKIN,
 };
 export const SELF = { uOwn: { value: 0 } }; let light = { uSun: { value: 1 }, uAmb: { value: 1 }, uOwn: SELF.uOwn }, hue = YOU;      // whoever is being built: each rider has its own light and colours
 function lit(mat, rim = 0, part = '', flip = 1) { // dims the rider in shade; vertex alpha carries soft corner shadows
   const U = { ...light }; if (part) for (const [k, n] of [['fur', 'FURC'], ['face', 'FACE'], ['helmet', 'CORAL'], ['vest', 'MUST']]) U[n] = { value: new THREE.Color(hue[k]) };
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, U); let f = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSun,uAmb,uOwn;' + (part ? `varying vec3 vO; ${HUES} float el(vec3 p,vec3 c,vec3 r){ return (length((p-c)/r)-1.)*min(r.x,min(r.y,r.z)); } float ink(float d){ float w=fwidth(d)*.75+.0002; return 1.-smoothstep(-w,w,d); }` : ''));
+    Object.assign(s.uniforms, U); let f = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSun,uAmb,uOwn;' + (part ? `varying vec3 vO; ${HUES} float el(vec3 p,vec3 c,vec3 r){ return (length((p-c)/r)-1.)*min(r.x,min(r.y,r.z)); } float ink(float d){ float w=fwidth(d)*.75+.0002; return 1.-smoothstep(-w,w,d); }` : '') + (part === 'hand' ? `float nail=0.; ${Avatar.nails}` : ''));
     if (part) { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvO=position*vec3(${flip.toFixed(1)},1.,1.);`); f = f.replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 o=vO, c=diffuseColor.rgb; ${PAINT[part]} diffuseColor.rgb=c; }`); }
+    if (part === 'hand') f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.24,nail);');
     if (part !== 'hand') f = f.replace('#include <clipping_planes_fragment>', 'if(uOwn>0.&&1./gl_FragCoord.w<uOwn*(.97+.06*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))) discard;');      // your own shoulder never blocks your view
     f = f.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=uSun;'));
     f = f.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nfloat ao=diffuseColor.a; iblIrradiance*=ao*uAmb; radiance*=ao*uAmb;' + (rim ? `\nreflectedLight.indirectDiffuse+=(diffuseColor.rgb*.8+.03)*vec3(1.5,1.05,.95)*pow(1.-saturate(dot(geometryNormal,geometryViewDir)),2.6)*uAmb*ao*${rim.toFixed(2)};` : ''));
@@ -35,14 +36,9 @@ function unpack(buf) {
     const g = new THREE.BufferGeometry(), pos = o => { const a = new Int16Array(buf, base + o, m.verts * 4), f = new Float32Array(m.verts * 3); for (let i = 0; i < m.verts; i++) for (let k = 0; k < 3; k++) f[i * 3 + k] = a[i * 4 + k] / 32767 * 0.5; return f; }, nor = o => { const a = new Int8Array(buf, base + o, m.verts * 4), f = new Float32Array(m.verts * 3); for (let i = 0; i < m.verts; i++) for (let k = 0; k < 3; k++) f[i * 3 + k] = a[i * 4 + k] / 127; return f; };
     g.setAttribute('position', new THREE.BufferAttribute(pos(m.pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor(m.nor), 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, base + m.idx, m.tris * 3), 1));
     const c = new Uint8Array(buf, base + m.col, m.verts * 4), f = new Float32Array(m.verts * 4); for (let i = 0; i < f.length; i++) f[i] = i % 4 === 3 ? c[i] / 255 : (c[i] / 255) ** 2.2; g.setAttribute('color', new THREE.BufferAttribute(f, 4));
-    if (m.mpos != null) { g.morphAttributes.position = [new THREE.BufferAttribute(pos(m.mpos), 3)]; g.morphAttributes.normal = [new THREE.BufferAttribute(nor(m.mnor), 3)]; }
     out[m.name] = g;
   }
   return out;
-}
-function mirror(g) { // left hand from the right
-  g = g.clone(); const flip = a => { for (let i = 0; i < a.count; i++) a.setX(i, -a.getX(i)); }; flip(g.attributes.position); flip(g.attributes.normal); for (const k of ['position', 'normal']) g.morphAttributes[k] = g.morphAttributes[k].map(a => { a = a.clone(); flip(a); return a; });
-  const i = g.index.clone(); for (let k = 0; k < i.count; k += 3) { const t = i.getX(k); i.setX(k, i.getX(k + 1)); i.setX(k + 1, t); } g.setIndex(i); return g;
 }
 
 // ---------------------------------------------------------------- the board
@@ -84,7 +80,7 @@ class Arm {
 const [A1, A2, C1, C2, C3, T1, U1, U2] = Array.from({ length: 8 }, () => new V());
 
 export class Avatar {
-  static async load(scene, look) { Avatar.shape ||= bytes('rider.bin').then(unpack); return new Avatar(scene, await Avatar.shape, look); }
+  static async load(scene, look) { Avatar.shape ||= Promise.all([bytes('rider.bin').then(unpack), bytes('hand.bin').then(open)]).then(([g, h]) => { Avatar.nails = skinPaint(h.extra.nails); return { ...g, hands: [[mirror(h.hand), h.hand], [mirror(h.far), h.far]], joints: h.extra.joints }; }); return new Avatar(scene, await Avatar.shape, look); }
   // look: colours for another rider. Without it this is you, and your own head stays out of your own eyes
   constructor(scene, g, look) {
     this.light = light = { uSun: { value: 1 }, uAmb: { value: 1 }, uOwn: look ? { value: 0 } : SELF.uOwn }; hue = { ...YOU, ...look }; const cast = !look?.plain;
@@ -92,7 +88,7 @@ export class Avatar {
     const skin = (part, flip) => lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }), 1, part, flip), fur = skin(''), gloss = lit(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.18 }), 0, 'helmet'), mk = (geo, mat) => { const o = new THREE.Mesh(geo, mat); o.castShadow = o.receiveShadow = true; this.group.add(o); return o; };
     this.board = makeBoard(); this.group.add(this.board); this.head = mk(g.head, skin('head')); this.helmet = new THREE.Mesh(g.helmet, gloss); this.helmet.castShadow = this.helmet.receiveShadow = true; this.head.add(this.helmet); this.torso = mk(g.body, skin('body'));
     const eye = []; for (const s of [-1, 1]) eye.push(ball(0.0235, '#ffffff', s * 0.041, 0.006, -0.079, 1, 1.12, 0.92, 22), ball(0.0128, '#5a2f16', s * 0.0385, 0.005, -0.0935, 1, 1.1, 0.62, 18), ball(0.0078, '#0b0b10', s * 0.0382, 0.005, -0.0975, 1, 1.1, 0.6, 14), ball(0.0028, '#ffffff', s * 0.0382 + 0.004, 0.011, -0.1015, 1, 1, 0.6, 8)); this.eyes = new THREE.Mesh(merge(eye), lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08 }))); this.head.add(this.eyes);
-    const L = mirror(g.hand); this.arms = [-1, 1].map(side => { const arm = new Arm(fur, new THREE.Color(hue.fur)), hand = mk(side < 0 ? L : g.hand, skin('hand', side < 0 ? -1 : 1)); hand.morphTargetInfluences = [0]; this.group.add(arm.mesh); return { side, arm, hand, q: new THREE.Quaternion(), curl: 0, elbow: new V(), fresh: true }; });
+    this.arms = [-1, 1].map((side, i) => { const arm = new Arm(fur, new THREE.Color(hue.fur)), fingers = new Fingers(g.hands[look?.plain ? 1 : 0][i], skin('hand', side), side, g.joints), hand = fingers.mesh; this.group.add(arm.mesh, hand); return { side, arm, hand, fingers, q: new THREE.Quaternion(), curl: 0, elbow: new V(), fresh: true }; });
     if (!look) for (const o of [this.head, this.helmet, this.eyes, this.torso]) o.layers.set(HIDDEN_FROM_SELF); if (!cast) this.group.traverse(o => { o.castShadow = o.receiveShadow = false; });
     this.right = new V(1, 0, 0); this.swing = new V(); this.swingV = new V(); this.lastVel = new V(); this.blink = 2; this.flipP = new V();
   }
@@ -110,7 +106,8 @@ export class Avatar {
     const R = this.right, F = b1.crossVectors(up, R).normalize(), neck = j1.copy(H.position).addScaledVector(up, -0.112).addScaledVector(d1.set(0, -0.03, 0.02).applyQuaternion(s.headQ), 1);
     const mid = d2.copy(l.show).add(r.show).multiplyScalar(0.5).sub(neck); mid.addScaledVector(up, -mid.dot(up)); if (mid.length() > 0.2) mid.setLength(0.2);
     const hip = j2.copy(neck).addScaledVector(up, -0.36).addScaledVector(mid, 0.3).addScaledVector(F, -0.075).add(this.swing), spine = d1.subVectors(neck, hip).normalize(); b2.crossVectors(R, spine).normalize(); b3.crossVectors(spine, b2).normalize(); M.makeBasis(b3, spine, b2); this.torso.quaternion.setFromRotationMatrix(M); this.torso.position.copy(neck);
-    // ---- arms
+    // ---- arms. What the fingers feel for: the top of the board, or the ground
+    Q3.copy(s.boardQ).invert(); const deck = p => { j4.copy(p).sub(s.boardP).applyQuaternion(Q3); const z = Math.max(0, Math.abs(j4.z) - 0.27); return Math.abs(j4.x) > TUNE.half[1] || Math.abs(j4.z) > TUNE.half[0] ? 0.05 : j4.y - (TUNE.deck - 0.004 + z * z * 2.2 + z * 0.12); };
     s.hands.forEach((h, i) => {
       const a = this.arms[i], side = a.side, sh = j3.set(side * 0.178, -0.066, 0.012).applyQuaternion(this.torso.quaternion).add(neck); if (this.own) sh.addScaledVector(up, -0.13).addScaledVector(F, -0.12).addScaledVector(R, side * 0.03);      // seen from your own eyes the arms come in from below
       Q.copy(h.quat).multiply(Q2.setFromAxisAngle(ZZ, -side * Math.PI / 2)); const f = d2.set(0, 0, -1).applyQuaternion(Q), u = d3.set(0, 1, 0).applyQuaternion(Q); if (h.flat > 0) { u.lerp(h.up, h.flat).normalize(); } // a wrist only bends so far: the fingers follow the forearm, and the controller has its say within that
@@ -119,7 +116,7 @@ export class Avatar {
       { const c = f.dot(arm), most = firm > 0.5 ? -0.2 : 0.42; if (c < most) { f.addScaledVector(arm, -c).normalize(); f.multiplyScalar(Math.sqrt(1 - most * most)).addScaledVector(arm, most); } }
       f.addScaledVector(u, -f.dot(u)); if (f.lengthSq() < 0.02) f.copy(arm).addScaledVector(u, -arm.dot(u)); if (f.lengthSq() < 0.02) f.copy(F); f.normalize(); d4.crossVectors(f, u).normalize(); M.makeBasis(d4, u, d5.copy(f).negate()); Q.setFromRotationMatrix(M); if (a.fresh) { a.q.copy(Q); a.fresh = false; } a.q.slerp(Q, 1 - Math.exp(-dt * 26));
       const drop = (1 - smooth(h.mix)) * (h.push ? 0.035 : h.touch ? 0.066 : 0.03), H2 = a.hand; H2.quaternion.copy(a.q); H2.position.copy(h.show).addScaledVector(d5.set(0, 1, 0).applyQuaternion(a.q), -drop);
-      a.curl += ((h.holding ? 0.7 : h.flat > 0.5 ? h.grip ? 0.22 : 0 : h.armed ? 0.78 : h.grip || h.trigger ? 0.9 : 0.2) - a.curl) * (1 - Math.exp(-dt * 18)); H2.morphTargetInfluences[0] = a.curl;
+      a.curl += ((h.holding ? 0.7 : h.flat > 0.5 ? h.grip ? 0.2 : 0 : h.armed ? 0.8 : h.grip || h.trigger ? 0.92 : 0.12) - a.curl) * (1 - Math.exp(-dt * 24)); a.pull = (a.pull || 0) + ((h.trigger ? 1 : 0) - (a.pull || 0)) * (1 - Math.exp(-dt * 30)); a.fingers.update(dt, { curl: a.curl, flat: h.armed || h.holding ? 0 : firm, armed: h.armed, pull: a.pull, floor: h.mix > 0.5 ? deck : handOn });
       const w = j4.set(0, 0.049, 0.094).applyQuaternion(a.q).add(H2.position); d1.subVectors(w, sh); const D = d1.length() || 1e-4, k = Math.max(1, D / 0.6 * 1.015), l1 = 0.3 * k, x = D / 2, hgt = Math.sqrt(Math.max(0.0004, l1 * l1 - x * x)); d1.divideScalar(D);
       const pole = d3.copy(R).multiplyScalar(side * (this.own ? 0.75 : 1)).addScaledVector(F, this.own ? -0.75 : -0.42).addScaledVector(up, this.own ? -0.7 : 0.12); pole.addScaledVector(d1, -pole.dot(d1)).normalize(); const e = j5.copy(sh).addScaledVector(d1, x).addScaledVector(pole, hgt); if (a.elbow.lengthSq() === 0 || a.elbow.distanceTo(e) > 0.6) a.off = null; d5.subVectors(e, sh); a.off = a.off ? a.off.lerp(d5, 1 - Math.exp(-dt * 30)) : d5.clone(); e.copy(sh).add(a.off); a.elbow.copy(e); a.arm.bend(sh, e, w, F);
     });
@@ -127,5 +124,5 @@ export class Avatar {
     const G = this.group; G.position.set(0, 0, 0); G.quaternion.identity(); if (s.body) { const an = smooth(s.body.u) * 0.75 + s.body.u * 0.25; Q.setFromAxisAngle(d1.set(-s.flat.z, 0, s.flat.x), s.body.way * an * Math.PI * 2); d2.copy(s.headW).lerp(s.boardP, 0.48); G.quaternion.copy(Q); G.position.copy(d2).sub(d3.copy(d2).applyQuaternion(Q)); }
   }
 }
-const UP = new V(0, 1, 0), ZZ = new V(0, 0, 1), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), M = new THREE.Matrix4();
+const handOn = p => handSdf(p.x, p.y, p.z), Q3 = new THREE.Quaternion(), UP = new V(0, 1, 0), ZZ = new V(0, 0, 1), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), M = new THREE.Matrix4();
 const [d1, d2, d3, d4, d5, b0, b1, b2, b3, j1, j2, j3, j4, j5] = Array.from({ length: 14 }, () => new V());

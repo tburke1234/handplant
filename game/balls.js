@@ -1,8 +1,8 @@
 // Beach balls. They bounce off everything, roll down hills, and you can throw them, hit them,
 // shoot them, or knock somebody off a board with one.
 import { Vector3, Quaternion } from '../vendor/three.module.min.js';
-import { sdf, normal } from './park.js?v=17';
-import { TUNE } from './skater.js?v=17';
+import { sdf, normal } from './park.js?v=18';
+import { TUNE } from './skater.js?v=18';
 const { min, max, ceil, exp, hypot } = Math, V = () => new Vector3(), N = V(), D = V(), P = V(), T = V(), UP = new Vector3(0, 1, 0), Q = new Quaternion();
 export const MANY = 12, SIZES = [0.34, 0.34, 0.55, 0.34, 0.85];
 export class Balls {

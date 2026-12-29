@@ -1,8 +1,8 @@
 // A pretend head and pair of hands for anyone without a headset, and for the demo
 // rider. Keys and taps become wishes; this moves the arms so it all looks alive.
 import { Vector3, Quaternion, Euler } from '../vendor/three.module.min.js';
-import { TUNE } from './skater.js?v=17';
-import { flipFor } from './tricks.js?v=17';
+import { TUNE } from './skater.js?v=18';
+import { flipFor } from './tricks.js?v=18';
 
 const HEAD = 1.5, UP = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
@@ -62,7 +62,7 @@ export class Driver {
     if (s.off) { this.onFoot(dt, k); return this.input; }
     // ---- head: looks where you are going, a beat ahead of the board
     const airy = !s.supported && s.airT > 0.12; this.look.x += (this.lookTo[0] + (this.mouse ? 0 : (airy ? -0.12 : -0.02) + dip * 0.05) - this.look.x) * k(this.mouse ? 60 : 8); this.look.y += (this.lookTo[1] - (this.mouse ? 0 : this.steer * 0.3) - this.look.y) * k(this.mouse ? 60 : 7); this.look.z += (-this.lean * 0.9 - this.sway * 0.5 - this.look.z) * k(9);
-    A.set(this.lean + this.sway, s.eyeY - this.crouch - this.bob - s.dip, -0.05 - dip * 0.06 + (s.back || 0)); head.p.copy(A); head.p.x += s.feet.x; head.p.z += s.feet.z; head.q.setFromEuler(this.look);
+    A.set(this.lean + this.sway, s.eyeY - this.crouch - this.bob - s.dip, -0.05 - dip * 0.06 + (s.back || 0)); head.p.copy(A); if (s.autoTurn) { head.p.x += s.feet.x; head.p.z += s.feet.z; } head.q.setFromEuler(this.look);
     // ---- hands
     const b = s.grab;
     this.h.forEach((h, i) => {

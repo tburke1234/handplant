@@ -25,8 +25,8 @@ line and pull the trigger. The other riders are played by the computer.
 
 In a battle, X swaps weapon in the headset, 1 to 3 or the mouse wheel on a computer,
 and the buttons at the top on a phone. Three hits and you are off the board. In the
-headset the weapons are really in your hands: lift a hand off the board and it holds
-one. A swinging sword sends shots back.
+headset the weapons are really in your hands: one hand holds
+it and the other stays on the board. Squeeze the other hand to swap. A swinging sword sends shots back.
 
 In the sandbox, click the left stick in VR for the list of things. On a computer each
 thing has a key, shown on the left. On a phone, tap Add things. What you build lands
@@ -41,12 +41,12 @@ own browser and press **Play in VR**.
 
 | Move | In the headset | Computer | Phone |
 | --- | --- | --- | --- |
-| Push | Reach one hand down beside the board, sweep it back. Or hold the left stick up | Hold a mouse button, swing the mouse back | Left stick up |
-| Turn | Tip or twist the board with your hands, or left stick | Look where you want to go, or A and D | Left stick |
-| Jump | A, or lift a hand and hit the tail | Space | Hold Jump, let go |
-| Flip | In the air, hold a trigger and flick, or left stick | In the air, hold a mouse button and flick, or arrow keys | Swipe on Jump in the air |
-| Grab the board, the ground or a wall | Hold the back trigger, or squeeze the side button | E | Grab |
-| Get off or on | B or Y | B | Get off |
+| Push | Swing an arm back, or hold the left stick up. Stick back brakes | Hold a mouse button, swing the mouse back | Left stick up |
+| Turn | Look where you want to go | Look where you want to go, or A and D | Left stick |
+| Jump | A, or pull both hands up fast | Space | Hold Jump, let go |
+| Flip | In the air, flick a hand or the left stick | In the air, hold a mouse button and flick, or arrow keys | Swipe on Jump in the air |
+| Grab the board, the ground or a wall | Only off the board: hold the back trigger, or squeeze the side button | E | Grab |
+| Get off or on | Only a crash gets you off. Touch the board or press B to get on | B | Get off |
 | Pistol | Point a hand, hold the trigger | Hold the right mouse button or X | Hold Shoot |
 | Bow | Hold a trigger, pull that hand back, let go | Hold the right mouse button, let go | Hold Draw, let go |
 | Sword | Swing it. The trigger leaps at somebody | Right mouse button | Swing |
@@ -70,6 +70,9 @@ Plain files, no build step: serve the folder with any web server (`npm start`).
 - `game/course.js` is the obby and `game/hill.js` the mountain, as solid shapes.
   `game/places.js` and `game/snow.js` draw them. The mountain's sun and shade come
   from `tools/art/bake-snow.mjs`, then `pack-snow.py`.
+- `game/hand.js` is the hands: a sculpt with fifteen joints, each on its own spring, that
+  feels for whatever it rests on. `game/duck.js` is the ducks. Both are sculpted by
+  `tools/art/things.py`.
 - `game/scene.js` and `game/avatar.js` draw the park and the rider. The park's
   light is ray-traced ahead of time by `tools/art` and stored in `assets`.
   Changing the shape of the park means baking it again: `sky.c`, then `bake.mjs`, then `pack.py`.

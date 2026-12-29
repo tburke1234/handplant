@@ -49,7 +49,7 @@ export const POINTS = [
   { x: 20, y: 7.8, z: -73.8, yaw: 0, tip: 'Jump the gaps', low: 6.3, r: [3, 3] },
   { x: 20, y: 7.5, z: -98, yaw: -PI / 2, tip: 'Follow the thin path', low: 6.2, r: [3.2, 3.5] },
   { x: 46, y: 7.5, z: -99, yaw: -PI / 2, tip: 'Jump the spinning bar', via: [56, 7.4, -99], low: 6.1, r: [3.1, 3] },
-  { x: 56, y: 7.4, z: -107.4, yaw: 0, tip: 'Get off your board and climb', low: 6.1, r: [3, 3.1] },
+  { x: 56, y: 7.4, z: -107.4, yaw: 0, tip: 'Get off your board and climb', xr: 'Ride into the wall, then climb it', low: 6.1, r: [3, 3.1] },
   { x: 55.4, y: 11.4, z: -116, yaw: PI / 2, tip: 'Dodge the swinging balls', low: 10.1, r: [3, 4.2] },
   { x: 31.4, y: 11.4, z: -116, yaw: PI / 2, tip: 'Grind a rail or ride the beam', low: 10.1, r: [3, 3] },
   { x: 13.7, y: 11.4, z: -116.6, yaw: PI, tip: 'Down the stepping stones', low: 8.7, r: [3.1, 3] },

@@ -1,8 +1,8 @@
 // What the weapons look like, in hands and in the air. arms.js and modes.js say what they do.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, tint, box, rod, ball } from './geo.js?v=17';
-import { sdf } from './park.js?v=17';
-import { ARMS } from './arms.js?v=17';
+import { INK, merge, tint, box, rod, ball } from './geo.js?v=18';
+import { sdf } from './park.js?v=18';
+import { ARMS } from './arms.js?v=18';
 const V = THREE.Vector3, UP = new V(0, 1, 0), FWD = new V(0, 0, -1), A = new V(), B = new V(), C = new V(), D = new V(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), M = new THREE.Matrix4(), ZERO = new V(), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const bare = g => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; }, flatten = g => { g = bare(g); g.computeVertexNormals(); return g; };
 // a side view (forward, up) pushed out sideways with soft edges
@@ -14,7 +14,7 @@ function pistol(c) {
   const guard = []; for (let i = 0; i <= 10; i++) { const a = Math.PI * (1 + i / 10); guard.push([0.035 + Math.cos(a) * 0.036, -0.004 + Math.sin(a) * 0.036]); }
   return merge([
     slab([[-0.052, 0.034], [0.205, 0.034], [0.214, 0.044], [0.214, 0.078], [0.206, 0.088], [-0.045, 0.088], [-0.058, 0.076]], 0.026, 0.006, INK.cream), slab([[-0.05, 0.006], [0.15, 0.006], [0.165, 0.018], [0.165, 0.034], [-0.052, 0.034]], 0.022, 0.005, INK.night),
-    slab([[-0.045, 0.014], [0.006, 0.014], [-0.012, -0.086], [-0.022, -0.096], [-0.068, -0.09], [-0.072, -0.08]], 0.024, 0.007, c), slab([...guard, [0.064, -0.004], ...guard.slice().reverse().map(([x, y]) => [0.035 + (x - 0.035) * 0.78, -0.004 + (y + 0.004) * 0.78])], 0.012, 0.002, INK.night), slab([[0.03, 0.006], [0.042, 0.006], [0.034, -0.022], [0.026, -0.02]], 0.008, 0.002, INK.coral),
+    slab([[-0.045, 0.014], [0.006, 0.014], [-0.012, -0.086], [-0.022, -0.096], [-0.068, -0.09], [-0.072, -0.08]], 0.0185, 0.007, c), slab([...guard, [0.064, -0.004], ...guard.slice().reverse().map(([x, y]) => [0.035 + (x - 0.035) * 0.78, -0.004 + (y + 0.004) * 0.78])], 0.012, 0.002, INK.night), slab([[0.03, 0.006], [0.042, 0.006], [0.034, -0.022], [0.026, -0.02]], 0.008, 0.002, INK.coral),
     bare(tint(new THREE.CylinderGeometry(0.0195, 0.0195, 0.03, 20).rotateX(Math.PI / 2).translate(0, 0.061, -0.228), INK.coral)), bare(tint(new THREE.CylinderGeometry(0.01, 0.01, 0.004, 16).rotateX(Math.PI / 2).translate(0, 0.061, -0.2435), '#15151c')),
     ...[0, 1, 2, 3].map(i => bare(box(0.041, 0.034, 0.005, 0, 0.066, 0.034 - i * 0.012, INK.aqua))), bare(box(0.0405, 0.008, 0.12, 0, 0.05, -0.12, c)), bare(box(0.007, 0.012, 0.012, 0, 0.099, -0.195, INK.mustard)), bare(box(0.022, 0.012, 0.01, 0, 0.099, 0.04, INK.night)),
   ]);

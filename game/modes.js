@@ -1,16 +1,16 @@
 // The games: tag, battles and the points race. Only the rules live here; stage.js draws them.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { sdf } from './park.js?v=17';
-import { Bot } from './bot.js?v=17';
-import { POINTS, FINISH, hitBy } from './course.js?v=17';
-import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=17';
-import { TUNE } from './skater.js?v=17';
-import { ARMS, KINDS, paceOf } from './arms.js?v=17';
-import { Builder, PIECES, MOST } from './build.js?v=17';
-import { Balls } from './balls.js?v=17';
-import { SEA, WAVES, ride } from './wave.js?v=17'; import { surfing } from './surf.js?v=17';
-import { WALK } from './foot.js?v=17';
-import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=17';
+import { sdf } from './park.js?v=18';
+import { Bot } from './bot.js?v=18';
+import { POINTS, FINISH, WALL, hitBy } from './course.js?v=18';
+import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=18';
+import { TUNE } from './skater.js?v=18';
+import { ARMS, KINDS, paceOf } from './arms.js?v=18';
+import { Builder, PIECES, MOST } from './build.js?v=18';
+import { Balls } from './balls.js?v=18';
+import { SEA, WAVES, ride } from './wave.js?v=18'; import { surfing } from './surf.js?v=18';
+import { WALK } from './foot.js?v=18';
+import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=18';
 const { min, max, abs, hypot, random, atan2, ceil, floor, PI } = Math, clamp = (v, a, b) => max(a, min(b, v)), V = () => new Vector3(), UP = new Vector3(0, 1, 0), bell = () => (random() + random() + random() - 1.5) / 1.5;
 export const GAMES = {
   free: { name: 'Free skate', what: 'The whole park to yourself. Find every trick.', brief: 'The whole park to yourself' },
@@ -58,7 +58,7 @@ export class Modes {
   update(dt) {
     if (!this.on) return; const { riders } = this; this.dt = dt; this.moving += dt; this.t += dt; const hold = this.phase === 'count';
     for (const r of riders) if (r.bot) { if (hold) { r.s.vel.x = r.s.vel.z = 0; r.bot.d.drive = false; r.s.update(dt, r.bot.d.update(dt)); r.s.events.length = 0; } else for (const e of r.bot.update(dt)) this.hear(e, r); } else if (hold) { r.s.vel.x = r.s.vel.z = 0; }
-    if (hold) { const n = ceil(3 - this.t); if (n < this.beat) { this.beat = n; if (n > 0) { this.say(String(n), GAMES[this.game].name); this.noise('count'); } } if (this.t >= 3) { this.phase = 'go'; this.t = 0; for (const r of riders) { if (r.bot) r.bot.waiting = false; r.s.score = 0; } this.noise('go'); this.say('Go', this.game === 'tag' ? `${this.it.name} is it` : this.game === 'race' ? `${LAPS} laps, highest points wins` : this.game === 'obby' ? POINTS[0].tip : this.game === 'snow' ? 'First to the bottom wins' : `First to ${FIRST_TO}`, null); } this.goal = GAMES[this.game].name; this.clock = ''; return; }
+    if (hold) { const n = ceil(3 - this.t); if (n < this.beat) { this.beat = n; if (n > 0) { this.say(String(n), GAMES[this.game].name); this.noise('count'); } } if (this.t >= 3) { this.phase = 'go'; this.t = 0; for (const r of riders) { if (r.bot) r.bot.waiting = false; r.s.score = 0; } this.noise('go'); this.say('Go', this.game === 'tag' ? `${this.it.name} is it` : this.game === 'race' ? `${LAPS} laps, highest points wins` : this.game === 'obby' ? this.tipAt(0) : this.game === 'snow' ? 'First to the bottom wins' : `First to ${FIRST_TO}`, null); } this.goal = GAMES[this.game].name; this.clock = ''; return; }
     if (this.phase === 'over') { this.clock = ''; this.goal = `Next round in ${ceil(max(0, 10 - this.t))}`; if (this.game === 'snow') for (const r of riders) if (!r.s.off) r.s.slow(3 * dt); for (const r of riders) if (r.bot && this.game !== 'snow') { r.bot.pace = 3; if (hypot(r.s.pos.x - r.bot.goal.x, r.s.pos.z - r.bot.goal.z) < 2) this.wander(r); } this.fly(dt); if (this.t > 10) this.start(this.game); return; }
     // knocked off? your board comes back to you by itself
     const s = this.you.s; for (const e of s.events) if (e.type === 'bail') this.fell = true; else if (e.type === 'on') this.fell = false; if (this.fell && s.off && !s.tumble && !s.recall && s.offAge > 1.7 && !s.sea) s.callBoard();
@@ -120,9 +120,9 @@ export class Modes {
 
   // ------------------------------------------------------------ obby
   obby(dt) {
-    const s = this.you.s, at = s.off ? s.headW : s.pos, feet = s.off ? at.y - 0.82 : at.y - 0.12, now = POINTS[this.cp]; this.clock = stamp(this.t, 0); this.goal = now.tip; this.hurtT -= dt;
+    const s = this.you.s, at = s.off ? s.headW : s.pos, feet = s.off ? at.y - 0.82 : at.y - 0.12, now = POINTS[this.cp]; this.clock = stamp(this.t, 0); this.goal = this.tipAt(this.cp); this.hurtT -= dt; if (this.cp === 4 && !s.autoTurn && !s.off && s.grounded && at.z < WALL.z + 0.75) s.crash('climb', 1.5);
     // checkpoints: the next one, or one further on if you found a way to it
-    for (let i = POINTS.length - 1; i > this.cp; i--) { const c = POINTS[i]; if (abs(at.x - c.x) < c.r[0] && abs(at.z - c.z) < c.r[1] && feet > c.y - 0.3 && feet < c.y + 1.6) { this.cp = i; this.noise('gate'); this.out.push({ type: 'point', i }); this.say(`Checkpoint ${i}`, c.tip, '#f5b02e'); if (s.off && !s.tumble) s.callBoard(); break; } }
+    for (let i = POINTS.length - 1; i > this.cp; i--) { const c = POINTS[i]; if (abs(at.x - c.x) < c.r[0] && abs(at.z - c.z) < c.r[1] && feet > c.y - 0.3 && feet < c.y + 1.6) { this.cp = i; this.noise('gate'); this.out.push({ type: 'point', i }); this.say(`Checkpoint ${i}`, this.tipAt(i), '#f5b02e'); if (s.off && !s.tumble) s.callBoard(); break; } }
     if (this.cp === POINTS.length - 1 && abs(at.x - FINISH.x) < 4 && at.z > FINISH.z - 5 && feet > FINISH.y - 0.4) { const t = this.t, old = this.records.obby, best = !old || t < old; if (best) { this.records.obby = t; this.out.push({ type: 'record' }); } this.out.push({ type: 'finish' }); return this.finish(this.you, `${stamp(t)}, ${this.falls} ${this.falls === 1 ? 'fall' : 'falls'}${best ? '. New best' : `. Best ${stamp(old)}`}`, 'Finished'); }
     if (feet < POINTS[this.cp].low) { this.falls++; this.noise('hurt', 0.5); this.respawn(); this.say('You fell', this.cp ? `Back to checkpoint ${this.cp}` : 'Back to the start', '#f0553a'); return; }
     if (this.hurtT <= 0 && !s.tumble && hitBy(mid(this.you, C), feet, this.moving, D)) { this.hurtT = 0.9; s.knock(D); this.noise('bump', 0.9); }
@@ -145,6 +145,7 @@ export class Modes {
   pass(r, why) { const was = this.it; was.immune = 2.5; this.it = r; r.wait = 1.4; r.prey = null; r.thinkT = 0; this.since = this.t; this.noise('tag'); this.out.push({ type: 'tag', r }); if (r.you) this.say('You\u2019re it', why || `${was.name} got you`, '#f0553a'); else if (was.you) this.say('Got it', `${r.name} is it now. Go`, '#f5b02e'); else this.say(`${r.name} is it`, '', null, true); }
 
   // ------------------------------------------------------------ the battle: pistols, bows and swords
+  tipAt(i) { const c = POINTS[i]; return !this.you.s.autoTurn && c.xr || c.tip; }
   get armed() { return (this.game === 'blast' || this.game === 'sandbox') && this.phase === 'go'; }
   gear(r, kind) { if (kind && !ARMS[kind]) return; if (!kind) { r.weapon = null; r.draw = 0; r.swing = null; return; } r.weapon = kind; r.draw = 0; r.swing = null; r.cool = max(r.cool || 0, 0.15); }
   blast(dt) {
