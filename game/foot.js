@@ -2,7 +2,7 @@
 // it sticks to, and your body goes the other way. Let go while moving and you fly.
 // The same body also walks, jumps and climbs from plain key or thumb wishes.
 import { Vector3, Quaternion } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal } from './park.js?v=19'; import { level, stream, froth, FLOOR } from './wave.js?v=19';
+import { sdf, handSdf, normal } from './park.js?v=20'; import { at, level, stream, froth, FLOOR } from './wave.js?v=20';
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2 } = Math, clamp = (v, a, b) => max(a, min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const WALK = { gravity: 8.8, hand: 0.07, reach: 1.1, boost: 1.25, top: 7.8, eye: 0.8, run: 5.6, jump: 4.9, climb: 3.1 };
 const BODY = [[0, 0.16], [-0.3, 0.17]];      // head, and the belly under it: [height from the eyes, radius]
@@ -79,7 +79,7 @@ export class Foot {
     if (!keys) s.rig.add(M.copy(H).sub(W.copy(s.toWorld(input.head.p, W))));
     if (keys && w.jump && !out && this.wet > 0.3 && !(this.down > 0)) { this.down = 0.42; s.emit('dive', { power: 0.6 }); }
     // caught in the white water: over and over
-    const f = froth(H.x, H.z); if (f > 0.35 && this.deep < 0.55 && !(this.rolled > 0) && !out) { s.tumble = s.tumbleFor = 0.85; this.rolled = 2.4; v.y -= 1.6; s.emit('churn', { power: f }); } this.rolled = max(0, (this.rolled || 0) - dt); if (out && s.tumble > 0.45 && this.deep < 0.8) v.y -= 9 * dt;
+    const f = froth(H.x, H.z); if (f > 0.35 && this.deep < 0.55 && !(this.rolled > 0) && !out) { const big = at(H.z)?.big || 1; s.tumble = s.tumbleFor = clamp(0.4 + 0.5 * big, 0.6, 2.3); this.rolled = 1.6 + 0.8 * big; v.y -= 0.5 + 1.2 * big; s.emit('churn', { power: f, big }); } this.rolled = max(0, (this.rolled || 0) - dt); if (out && s.tumble > 0.45 && this.deep < 0.8) v.y -= 9 * dt;
     // hands
     this.kick = (this.kick || 0) + (paddle - (this.kick || 0)) * (1 - exp(-dt * 6)); this.gait += dt * (0.35 + min(1.4, this.kick * 0.55));
     s.hands.forEach((h, i) => {

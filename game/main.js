@@ -1,25 +1,25 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=19';
-import { INK } from './geo.js?v=19';
-import { Skater, ahead } from './skater.js?v=19';
-import { Driver } from './driver.js?v=19';
-import { Avatar } from './avatar.js?v=19';
-import { Hud } from './hud.js?v=19';
-import { Post } from './post.js?v=19';
-import { SEA, WAVES, slice, level } from './wave.js?v=19';
-import { Sound } from './audio.js?v=19';
-import { Demo } from './demo.js?v=19';
-import { Burn } from './burn.js?v=19';
-import { Modes, GAMES } from './modes.js?v=19';
-import { PIECES } from './build.js?v=19';
-import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=19';
-import { BLADE } from './weapons.js?v=19';
-import { Stage } from './stage.js?v=19';
-import { sdf } from './park.js?v=19';
-import { SELF } from './avatar.js?v=19';
-import { SPAWN } from './park.js?v=19';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=19';
+import { buildScene } from './scene.js?v=20';
+import { INK } from './geo.js?v=20';
+import { Skater, ahead } from './skater.js?v=20';
+import { Driver } from './driver.js?v=20';
+import { Avatar } from './avatar.js?v=20';
+import { Hud } from './hud.js?v=20';
+import { Post } from './post.js?v=20';
+import { SEA, WAVES, slice, level } from './wave.js?v=20';
+import { Sound } from './audio.js?v=20';
+import { Demo } from './demo.js?v=20';
+import { Burn } from './burn.js?v=20';
+import { Modes, GAMES } from './modes.js?v=20';
+import { PIECES } from './build.js?v=20';
+import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=20';
+import { BLADE } from './weapons.js?v=20';
+import { Stage } from './stage.js?v=20';
+import { sdf } from './park.js?v=20';
+import { SELF } from './avatar.js?v=20';
+import { SPAWN } from './park.js?v=20';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=20';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -90,7 +90,7 @@ function screenArm(dt) {
   else if (firing && modes.swing(y, q && far < 6 ? tmp.copy(q.s.headW).sub(skater.headW).normalize() : look2)) { kick = Math.max(kick, 0.15); if (q && far > 1.7 && far < 6) modes.leap(y, look2); }
 }
 function heard(o) {
-  if (o.type === 'record') return store.set('records', JSON.stringify(modes.records)); if (o.type === 'say') { if (o.quiet && hud.fade > 0.5) return; say(o.big, o.small, o.tone || undefined); hush = 1.3; } else if (o.type === 'noise') { sound?.event({ type: o.name, power: o.power }); if (mode === 'xr' && /tag|hurt|gate|bump|hit|clang/.test(o.name)) for (const s of [-1, 1]) buzz(s, o.name === 'gate' ? 0.4 : o.name === 'hit' ? 0.6 : 0.9, o.name === 'hit' ? 45 : 90); if (o.name === 'hurt') kick = 1; } else if (o.type === 'far') sound?.event(o.e); else stage.event(o, modes);
+  if (o.type === 'record') return store.set('records', JSON.stringify(modes.records)); if (o.type === 'say') { if (o.quiet && hud.fade > 0.5) return; say(o.big, o.small, o.tone || undefined); hush = 1.3; } else if (o.type === 'noise') { sound?.event({ type: o.name, power: o.power, big: o.big, pan: o.big ? earPan(o.x, o.z) : 0 }); if (o.name === 'crash') quake(o.power * Math.min(1, 0.2 + 0.32 * o.big), o.big); if (o.name === 'horn') quake(0.6, 3); if (o.name === 'spit') quake(0.7, 0.6); if (mode === 'xr' && /tag|hurt|gate|bump|hit|clang/.test(o.name)) for (const s of [-1, 1]) buzz(s, o.name === 'gate' ? 0.4 : o.name === 'hit' ? 0.6 : 0.9, o.name === 'hit' ? 45 : 90); if (o.name === 'hurt') kick = 1; } else if (o.type === 'far') sound?.event(o.e); else stage.event(o, modes);
 }
 
 let hush = 0; const UP = new THREE.Vector3(0, 1, 0), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), look2 = new THREE.Vector3(), tmp = new THREE.Vector3(), look = new THREE.Vector3(), headFwd = new THREE.Vector3();
@@ -111,11 +111,15 @@ const LESSON = {
 };
 let step = 0, pushes = 0, turnT = 0;
 const SHOOT = { gun: { xr: 'Point it and hold the trigger.\nX swaps weapon', keys: 'Hold the right mouse button to shoot. The mouse wheel swaps weapon', touch: 'Hold Shoot to fire where you look' }, bow: { xr: 'Hold a trigger, pull that hand back\nand let go. X swaps weapon', keys: 'Hold the right mouse button to draw, then let go', touch: 'Hold Draw, then let go' }, sword: { xr: 'Swing it at them. The trigger\nleaps at them. X swaps weapon', keys: 'Right mouse button swings, and leaps if they are close', touch: 'Tap Swing. It leaps if they are close' } };
-const RIDE = { xr: 'Swing an arm back to push.\nYou go where you look', keys: 'Hold a mouse button and swing back to push. Look where you want to go', touch: 'Left stick: up to push, sideways to turn' }, MAKE = { xr: 'Click the left stick for riders, weapons,\nballs, jumps and more', keys: 'Press the keys on the left for jumps, riders, weapons and more', touch: 'Tap Add things for jumps, riders, weapons and more' };
-const SURF = { paddle: { xr: 'Reach down and push the water back.\nLook along the beach when a wave comes', keys: 'Hold a mouse button and swing back to paddle. The wave picks you up', touch: 'Stick up to paddle. The wave picks you up' }, ride: { xr: 'Look up the wave to climb,\nthen down it. A jumps', keys: 'Look up the wave to climb, then down it. Space jumps', touch: 'Stick turns you up and down the wave' }, foam: { xr: 'Crouch: the board dives under the foam', keys: 'Hold Space to dive under the foam', touch: 'Hold jump to dive under the foam' }, swim: { xr: 'Swim with your arms.\nTouch the board to get back on', keys: 'W or swing the mouse to swim, Space dives. E gets you on the board', touch: 'Stick to swim, jump dives. The board button gets you on it' } };
+const RIDE = { xr: 'Swing an arm back to push.\nYou go where you look', keys: 'Hold a mouse button and swing back to push. Look where you want to go', touch: 'Left stick: up to push, sideways to turn' }, OVER = { xr: 'A jumps. In the air, left stick back: backflip.\nLeft stick up: frontflip. All of you goes over', keys: 'Space jumps. In the air, arrow down is a backflip, arrow up a frontflip', touch: 'Jump, then swipe down on it for a backflip, up for a frontflip' }, MAKE = { xr: 'Click the left stick for riders, weapons,\nballs, jumps and more', keys: 'Press the keys on the left for jumps, riders, weapons and more', touch: 'Tap Add things for jumps, riders, weapons and more' };
+const SURF = { paddle: { xr: 'Pull the water back with both hands.\nPaddle hard when a wave comes, or it leaves you', keys: 'Hold a mouse button and swing back to paddle. The wave picks you up', touch: 'Stick up to paddle. The wave picks you up' }, ride: { xr: 'Look up the wave, then down it.\nStand still and the foam gets you. A jumps', keys: 'Look up the wave to climb, then down it. Space jumps', touch: 'Stick turns you up and down the wave' }, foam: { xr: 'Crouch: the board dives under the foam', keys: 'Hold Space to dive under the foam', touch: 'Hold jump to dive under the foam' }, swim: { xr: 'Swim with your arms.\nTouch the board to get back on', keys: 'W or swing the mouse to swim, Space dives. E gets you on the board', touch: 'Stick to swim, jump dives. The board button gets you on it' } };
 // how loud the nearest breaking water is
-const roar = () => { const p = skater.off ? skater.headW : skater.pos; let r = 0; for (const w of WAVES) { if (w.b < 0.5) continue; const k = slice(w, p.x), d = Math.hypot(p.z - w.z, Math.max(0, k.s + 2)); r = Math.max(r, (1 - w.spent * 0.8) * Math.exp(-d / 13)); } return r; };
-const lesson = () => mode === 'menu' || !shut ? '' : mode === 'xr' && skater.off && modes.game !== 'surf' && !modes.fell ? skater.tumble ? '' : 'Touch your board to get back on, or press B.\nSqueeze to grab and climb' : modes.on ? modes.you.weapon && armed < 3 ? SHOOT[modes.you.weapon][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'sandbox' && !modes.builder.list.length && modes.riders.length < 2 && !modes.balls.list.length ? MAKE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'surf' ? (k => k ? SURF[k][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : '')(modes.waves > 4 ? '' : modes.lesson()) : modes.game === 'snow' && modes.you.far < 30 && !modes.you.done ? RIDE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
+const din = { r: 0, big: 1, pan: 0, tube: 0, far: 0 }, earPan = (x, z) => { const p = skater.headW, dx = x - p.x, dz = z - p.z, a = skater.yaw + (skater.gaze || 0); return (dx * Math.cos(a) - dz * Math.sin(a)) / (Math.hypot(dx, dz) + 3) * 0.8; };
+const roar = dt => { const p = skater.off ? skater.headW : skater.pos, T = modes.tsu; let r = 0, big = din.big, pan = 0; for (const w of WAVES) { if (w.b < 0.5) continue; const k = slice(w, p.x), d = Math.hypot(p.z - w.z, Math.max(0, k.s + 2)), v = (1 - w.spent * 0.8) * Math.exp(-d / (7 + 7 * w.big)); if (v > r) { r = v; big = w.big; pan = earPan(Math.abs(k.s) > 60 ? p.x : p.x - w.m * Math.max(2, k.s + 6), w.z); } } din.r = r; din.big = damp(din.big, big, 3, dt); din.pan = damp(din.pan, pan, 5, dt); din.tube = damp(din.tube, modes.tube > 0 && !(modes.tubeOut > 0) ? 1 : 0, 5, dt); din.far = T?.w ? clamp(1 - T.to / 150, 0, 1) ** 2 : damp(din.far, 0, 1, dt); return din; };
+// you feel the sea in your hands: the board running, the barrel shaking, a crash (the bigger, the longer) and a tsunami from far away
+let shake = 0, shakeFor = 1, rumT = 0; const quake = (k, big) => { if (k > shake) { shake = k; shakeFor = 0.18 + 0.3 * big; } if (mode !== 'xr' && k > 0.45 && !still) kick = Math.max(kick, (k - 0.4) * 1.3); };
+const rumble = dt => { shake *= Math.exp(-dt / shakeFor); if ((rumT -= dt) > 0 || modes.game !== 'surf') return; rumT = 0.09; const ride = modes.riding && !skater.off && skater.supported ? 0.03 + Math.min(0.16, skater.speed * 0.013) + Math.min(0.2, Math.abs(skater.turnV || 0) * 0.12) : 0, k = Math.max(shake, ride + din.tube * 0.26, din.far * 0.75, din.r * Math.min(0.6, 0.1 + 0.16 * din.big)); if (k > 0.035) for (const s of [-1, 1]) buzz(s, Math.min(1, k * (1 + din.pan * s * 0.45)), 95); };
+const lesson = () => mode === 'menu' || !shut ? '' : mode === 'xr' && skater.off && modes.game !== 'surf' && !modes.fell ? skater.tumble ? '' : 'Touch your board to get back on, or press B.\nSqueeze to grab and climb' : modes.on ? modes.you.weapon && armed < 3 ? SHOOT[modes.you.weapon][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'sandbox' && !modes.builder.list.length && modes.riders.length < 2 && !modes.balls.list.length ? MAKE[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : modes.game === 'surf' ? (k => k ? SURF[k][mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : '')(modes.waves > 4 ? '' : modes.lesson()) : modes.game === 'snow' && modes.you.far < 170 && !modes.you.done ? (modes.you.far < 30 ? RIDE : modes.you.far > 45 ? OVER : { xr: '', keys: '', touch: '' })[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'] : skater.off && !modes.fell && !skater.tumble ? coarse ? '' : 'Press B to call your board' : '' : LESSON[mode === 'xr' ? 'xr' : coarse ? 'touch' : 'keys'][step] ?? '';
 function learn(e, dt) {
   if (modes.on) return; if (step === 5 && (turnT += dt) > 12) step = 6;
   if (step === 0 && (skater.hands.some(h => h.pushing > 0.14) || mode === 'xr' && skater.speed > 3)) { pushes += dt * 3; if (pushes > 1) step = 1; }
@@ -127,7 +131,7 @@ function say(big, small = '', tone) { hud.say(big, small, tone); if (mode !== 'x
 
 function handle(events) {
   for (const e of events) {
-    if (sound && mode !== 'menu') sound.event(e);
+    if (sound && mode !== 'menu') sound.event(e); if (e.type === 'churn') quake(Math.min(1, 0.4 + 0.25 * e.big), e.big * 1.6);
     if (mode === 'xr') { if (e.hand) buzz(e.hand.side, e.type === 'duck' ? 1 : 0.2 + (e.power || 0.5) * 0.6, e.type === 'slap' || e.type === 'tap' ? 30 : 80); else if (/land|pop|bail|grind$/.test(e.type)) for (const s of [-1, 1]) buzz(s, 0.5 * (e.power || 1), 60); }
     if (mode === 'menu') continue;
     if (e.type === 'land' || e.type === 'pop') kick = Math.max(kick, (e.power || 0.5) * (e.type === 'land' ? 1 : 0.4));
@@ -311,14 +315,15 @@ export function tick(dt, frame) {
   if (mode === 'play') screenArm(dt); if (modes.on && mode !== 'menu') { modes.update(dt); for (const o of modes.out.splice(0)) heard(o); } hush -= dt; const events = skater.events.splice(0); handle(events); if (mode !== 'menu') learn(events, dt); if (skater.best > best) { best = skater.best; store.set('best', best); }
   avatar.update(skater, dt, park.follow(skater.pos, dt)); burn.snow = modes.snowy || modes.game === 'surf'; burn.wet = modes.game === 'surf'; for (const e of events) burn.event(e, skater); burn.update(skater, dt); if (mode === 'xr') { eye.position.copy(xr.head.p); eye.quaternion.copy(xr.head.q); } hud.board(skater, best, found.size, dt); hud.setTip(mode === 'xr' && xr.list == null ? lesson() : ''); hud.tick(dt);
   skater.ducks.forEach((k, i) => { const m = ducks[i]; m.position.copy(k.pos); if (!k.hit) m.position.y += Math.sin(clock * 2 + i) * 0.035; else { m.rotation.x += dt * k.vel.length() * 1.5; m.rotation.y += dt * 2; } if (m.visible) park.herd.live(m, dt, eye, k.hit, !k.hit); });
-  rig.position.copy(skater.rig); rig.rotation.y = skater.yaw; rig.updateMatrixWorld(true); stage.update(modes, dt, eye, park.probe, mode === 'xr' ? xr.arm : null); stage.board(modes, mode === 'xr' && xr.list == null); xr.building ? stage.picker(mode === 'xr' && xr.list != null, xr.list, 'Do anything', thingRows(), 'pick') : stage.picker(mode === 'xr' && xr.list != null, xr.list);
+  rig.position.copy(skater.rig); rig.rotation.set(0, skater.yaw, 0); if (skater.whirl(Q1, tmp3)) { rig.quaternion.premultiply(Q1); rig.position.sub(tmp3).applyQuaternion(Q1).add(tmp3); } rig.updateMatrixWorld(true); stage.update(modes, dt, eye, park.probe, mode === 'xr' ? xr.arm : null); stage.board(modes, mode === 'xr' && xr.list == null); xr.building ? stage.picker(mode === 'xr' && xr.list != null, xr.list, 'Do anything', thingRows(), 'pick') : stage.picker(mode === 'xr' && xr.list != null, xr.list);
   if (mode === 'xr') {
-    headFwd.set(0, 0, -1).applyQuaternion(xr.head.q); const a = Math.atan2(-headFwd.x, -headFwd.z), d = Math.atan2(Math.sin(a - talk.rotation.y), Math.cos(a - talk.rotation.y)); if (xr.list == null || Math.abs(d) > 0.7 || (xr.listT = (xr.listT || 0) + dt) < 0.4) talk.rotation.y += d * Math.min(1, dt * (xr.list == null ? 3 : 7)); if (xr.list == null) xr.listT = 0; talk.position.set(xr.head.p.x, xr.head.p.y - 0.12, xr.head.p.z); vignette.material.uniforms.k.value = damp(vignette.material.uniforms.k.value, Math.max(clamp((skater.speed - 3) / 5, 0, 1) * 0.8, clamp((Math.abs(xr.turnV || 0) + Math.abs(skater.turnV || 0) - 0.5) / 1.6, 0, 1) * 0.7, skater.tumble > 0 ? 1 : 0), 4, dt);
+    headFwd.set(0, 0, -1).applyQuaternion(xr.head.q); const a = Math.atan2(-headFwd.x, -headFwd.z), d = Math.atan2(Math.sin(a - talk.rotation.y), Math.cos(a - talk.rotation.y)); if (xr.list == null || Math.abs(d) > 0.7 || (xr.listT = (xr.listT || 0) + dt) < 0.4) talk.rotation.y += d * Math.min(1, dt * (xr.list == null ? 3 : 7)); if (xr.list == null) xr.listT = 0; talk.position.set(xr.head.p.x, xr.head.p.y - 0.12, xr.head.p.z); vignette.material.uniforms.k.value = damp(vignette.material.uniforms.k.value, Math.max(clamp((skater.speed - 3) / 5, 0, 1) * 0.8, clamp((Math.abs(xr.turnV || 0) + Math.abs(skater.turnV || 0) - 0.5) / 1.6, 0, 1) * 0.7, skater.tumble > 0 ? 1 : 0, skater.body ? 0.9 : 0), skater.body ? 9 : 4, dt);
   } else {
     if (mode === 'menu') demoCam(dt); else eyeCam(dt);
     if (mode === 'play') { const c = skater.combo, t = lesson(); text('score', skater.score.toLocaleString('en')); text('duckn', `${skater.duckCount} of ${skater.ducks.length} ducks`); text('found', `${found.size} of ${TOTAL} tricks`); text('combo', c.open ? `${Math.round(c.pts)} × ${Math.min(12, c.names.length)}` : ''); text('tip', t || (!coarse && !locked() && document.pointerLockElement !== undefined && step < 1 ? 'Click to use your hands' : '')); text('offb', skater.off ? 'Get on' : 'Get off'); { const k = modes.you.weapon ? modes.lock ? 'hot' : 'on' : ''; if (seen.dot !== k) { seen.dot = k; $('dot').className = k; } $('dot').style.setProperty('--d', (modes.you.draw || 0).toFixed(2)); } if (modes.on) { text('clock', modes.clock); text('goal', modes.goal); const R = modes.rows(), k = R.map(r => r.name + r.val + r.hot).join('|'); if (seen.rows !== k) { seen.rows = k; $('rows').innerHTML = R.map(r => `<li class="${r.you ? 'you' : r.hot ? 'hot' : ''}"><span>${r.name}</span><span>${r.val}</span></li>`).join(''); } } if (document.body.dataset.foot !== String(skater.off)) document.body.dataset.foot = skater.off; }
   }
-  if (sound && mode !== 'menu') { sound.ride(skater, burn.snow, burn.wet ? roar() : 0, burn.wet ? stage.sea?.under || 0 : 0); if (!muted) sound.groove(sound.c.currentTime + 0.25); }
+  if (burn.wet) roar(dt); if (mode === 'xr') rumble(dt);
+  if (sound && mode !== 'menu') { sound.ride(skater, burn.snow, burn.wet ? din : null, burn.wet ? stage.sea?.under || 0 : 0); if (!muted) sound.groove(sound.c.currentTime + 0.25); }
 }
 const seen = {}, text = (id, t) => { if (seen[id] !== t) { seen[id] = t; $(id).textContent = t; } };
 export const activeCamera = () => mode === 'menu' ? cam : eye;

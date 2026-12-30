@@ -7,43 +7,55 @@ const { sin, cos, max, min, abs, hypot, atan2, exp, sqrt, PI } = Math, clamp = (
 export const WEST = -200, START_X = -3000;      // the sea is far from everything else
 export const FLOW = 5, GAP = 48, FRONT = 20;     // how fast waves come in (m/s), how far apart, and how much of the gap in front belongs to a wave
 export const TUBE = 1.45, FLOOR = -4.6;          // how wide the lip throws on a middling wave, and how deep the sand is
-// a small wave has a little lip that only tips over, a big one throws a wide one. And the bigger the wave, the faster it carries you
-export const girth = big => clamp(0.3 + 0.7 * big, 0.6, 1.9), quick = big => clamp(0.55 + 0.45 * big, 0.8, 1.4), throws = big => 0.45 + 0.55 * soft((big - 0.66) / 0.14);
-export const SEA = { on: false, t: 0, dive: 0, shore: 260 };      // dive: how far under you have pushed the board
+// a small wave has a little lip that only tips over, a big one throws a wide one. The bigger the wave, the faster it carries you and the taller its foam
+export const girth = big => clamp(0.3 + 0.7 * big, 0.6, 3.2), quick = big => clamp(0.55 + 0.45 * big, 0.8, 1.4) + 0.3 * soft((big - 2.5) / 1.5), throws = big => 0.45 + 0.55 * soft((big - 0.66) / 0.14), heap = big => 0.52 + 0.62 * soft((big - 0.4) / 1.6);
+// a tsunami is drawn out along the beach as well as up
+export const GIANT = 4.4, long = big => 1 + 0.8 * soft((big - 2.2) / 2);
+// dive: how far under you have pushed the board. run: how far the water has streamed. low, lowZ: the sea pulled back in front of a giant wave. pull: how fast it is being sucked out
+export const SEA = { on: false, t: 0, run: 0, pull: 0, low: 0, lowZ: 0, dive: 0, shore: 260, rocks: [] };
 // z: where the crest is. x, m: where it is breaking and which way that runs. c: the same for a wave that shuts down all at once.
-// g: how far it has stood up. b: how far it has begun to break. big: its size. spent: how much of the foam has gone
+// g: how far it has stood up. b: how far it has begun to break. big: its size. spent: how much of the foam has gone. front, back: how much of the sea is its own
 export const WAVES = [];
-let ids = 0; export const wave = (z, o = {}) => ({ id: ++ids, z, x: START_X - 900, m: 1, c: 99, g: 0, b: 0, big: 1, spent: 0, pace: 7, rate: 0, seed: (ids * 2.399) % 6.283, good: false, ...o });
-export const at = z => { for (const w of WAVES) { const a = w.z - z; if (a > -FRONT && a <= GAP - FRONT) return w; } return null; };
-const edge = a => 1 - soft((abs(a) - 12) / 7);
+let ids = 0; export const wave = (z, o = {}) => ({ id: ++ids, z, x: START_X - 900, m: 1, c: 99, g: 0, b: 0, big: 1, spent: 0, pace: 7, rate: 0, seed: (ids * 2.399) % 6.283, good: false, front: FRONT, back: GAP - FRONT, ...o });
+export const at = z => { for (const w of WAVES) { const a = w.z - z; if (a > -w.front && a <= w.back) return w.big < 0.02 ? null : w; } return null; };
+const edge = (w, a) => 1 - soft((abs(a) * FRONT / w.front - 12) / 7);
 export const bend = (w, x) => 1.2 * sin(x * 0.045 + w.seed) + 0.4 * sin(x * 0.13 + w.seed * 2.1);
 const sect = (w, x) => 3 * sin(x * 0.11 + w.seed * 1.7) + 1.6 * sin(x * 0.27 + w.seed);
-// small bumps running over everything
-export const swell = (x, z) => { const q = z + FLOW * SEA.t, t = SEA.t; return 0.075 * sin(x * 0.21 + q * 0.29 + t * 1.1) + 0.045 * sin(x * -0.52 + q * 0.61 + t * 1.6) + 0.028 * sin(x * 1.05 + q * 0.83 - t * 2.1); };
+// small bumps running over everything, and how far the sea has been sucked down
+export const drained = z => SEA.low * (1 - soft((SEA.lowZ - z + 30) / 50));
+export const swell = (x, z) => { const q = z + SEA.run, t = SEA.t; return 0.075 * sin(x * 0.21 + q * 0.29 + t * 1.1) + 0.045 * sin(x * -0.52 + q * 0.61 + t * 1.6) + 0.028 * sin(x * 1.05 + q * 0.83 - t * 2.1) - (SEA.low ? drained(z) : 0); };
 // how high the back is, from the top (0) to where it ends (1), and how fast it drops
-const fall = u => (1 - u) ** 2 * (1 + 0.6 * u), drop = u => (1 - u) * (1.4 + 1.8 * u);
+const fall = u => (1 - u) ** 2 * (1 + 2 * u), drop = u => 6 * u * (1 - u);
 const K = {};
-// the shape of one slice. solid: what a board or a body meets, which is softer than what you see where it is all foam
+// the shape of one slice, all of it arcs that run into each other, so there is no edge anywhere: hollow up the face (R, th), on
+// round under the lip (tube, lip), round its nose or over the crest (r, w), and down the back. solid: what a board or a body
+// meets, which is softer than what you see where it is all foam
 export function slice(w, x, o = K, solid = false) {
-  const s = o.s = min(w.m * (x - w.x), w.c + sect(w, x)), far = soft((s - 4) / 62), br = o.broke = soft((-9 - s) / 8) * w.b, b = w.b, g = w.g;
-  o.H = mix(mix(0.3, 1.5, g), mix(mix(2.3, 1.5, far), 0.85, br), b) * w.big * (1 + 0.05 * sin(x * 0.09 + w.seed) + 0.03 * sin(x * 0.23 + w.seed * 3)) * (1 - 0.6 * w.spent) * (solid ? 1 - 0.9 * SEA.dive : 1);
-  o.th = mix(mix(0.1, 0.55, g), mix(mix(1.43, 0.55, far), solid ? 0.55 : 0.95, br), b); o.R = o.H / (1 - cos(o.th)); o.a0 = -o.R * sin(o.th); const wide = girth(w.big); o.tube = mix(TUBE, 0.42, br) * wide;
-  o.lip = 3.3 * throws(w.big) * soft((5 - s) / 7.5) * soft(b * 1.6 - 0.6) * (solid ? 1 - soft(br * 2) : 1); o.fall = soft((1.5 - s) / 4.5) * (o.lip > 3 ? 1 : 0) * soft((o.lip - 3) / 0.25); const et = o.et = min(o.lip, PI - o.th);
-  o.thick = 0.38 * wide * soft(o.lip / 1.6) * (1 - 0.6 * br); o.ta = o.tube * (sin(o.th + et) - sin(o.th)); o.ty = o.H + o.tube * (cos(o.th) - cos(o.th + et)) + o.thick; o.bw = min(o.ty / mix(mix(0.05, 0.13, g), 0.2, b), GAP - FRONT - 1); o.rk = 0.6 * o.H * (1 - soft((o.th - 0.8) / 0.4)); return o;
+  const s = o.s = min(w.m * (x - w.x) / long(w.big), w.c + sect(w, x)), far = soft((s - 4) / 62), br = o.broke = soft((-9 - s) / 8) * w.b, b = w.b, g = w.g, wide = girth(w.big);
+  const lip = o.lip = 3.3 * throws(w.big) * soft((5 - s) / 7.5) * soft(b * 1.6 - 0.6) * (1 - (solid ? soft(br * 2) : soft((-15 - s) / 9) * b)), open = soft((4.5 - s) / 7.5); // the crest drops a little where it throws
+  const H = o.H = mix(mix(0.3, 1.5, g), mix(mix(2.3, 1.5, far), heap(w.big), br), b) * (1 + b * (0.14 * soft((22 - s) / 16) * soft((s + 4) / 9) - 0.2 * open)) * w.big * (1 + 0.05 * sin(x * 0.09 + w.seed) + 0.03 * sin(x * 0.23 + w.seed * 3)) * (1 - 0.6 * w.spent) * (solid ? 1 - 0.9 * SEA.dive : 1);
+  const th = mix(mix(0.1, 0.55, g), mix(mix(1.43, 0.55, far), solid ? 0.55 : 0.95, br), b), R = o.R = H / (1 - cos(th)); o.a0 = -R * sin(th); o.tube = mix(TUBE * mix(0.55, 1, open), 0.3, br) * wide;
+  o.fall = soft((1.5 - s) / 4.5) * soft((lip - 3) / 0.25);
+  const r = o.r = mix(mix(0.35 * R, 0.19 * wide, soft((th - 0.5) / 0.7)), 0.45 * H, br); o.th = mix(th, Math.acos(max(-1, 1 - H / (R + r))), 1 - soft(lip * 2.5));
+  const pa = o.pa = o.a0 + R * sin(o.th), py = R * (1 - cos(o.th)); o.ca = pa - o.tube * sin(o.th); o.cy = py + o.tube * cos(o.th); const et = o.et = min(lip, PI - o.th), q = o.w = o.th + et;
+  o.rt = mix(r, 0.09 * wide, soft((lip - et) / 0.6)); o.ta = o.ca + (o.tube + r) * sin(q); o.ty = o.cy - (o.tube + r) * cos(q) + r; o.bw = min(o.ta + o.ty / mix(mix(0.05, 0.13, g), 0.2, b), w.back - 1); return o;
 }
 // a point on the lip, e radians round from the top of the face
-export const lipA = (k, e) => k.tube * (sin(k.th + e) - sin(k.th)), lipY = (k, e) => k.H + k.tube * (cos(k.th) - cos(k.th + e));
-export const far = (w, x, z) => { const a = w.z - z; return a + bend(w, x) * edge(a); };      // metres behind the crest (in front of it is less than 0)
-const top = (k, a) => { const u = clamp((a - k.ta) / (k.bw - k.ta), 0, 1), back = k.ty * fall(u), da = min(a - k.a0, k.R * 0.999); if (a >= k.bw) return 0; const arc = k.R - sqrt(k.R * k.R - da * da), h = max(k.rk - abs(arc - back), 0) / (k.rk + 1e-6); return min(arc, back) - h * h * k.rk / 4; };
+export const lipA = (k, e) => k.ca + k.tube * sin(k.th + e), lipY = (k, e) => k.cy - k.tube * cos(k.th + e);
+export const far = (w, x, z) => { const a = w.z - z; return a + bend(w, x) * edge(w, a); };      // metres behind the crest (in front of it is less than 0)
+export const spot = (w, x, a) => w.z - a + bend(w, x) * edge(w, a);     // and back again: where that is
+const top = (k, a) => { if (a >= k.bw) return 0; const bk = k.ty * fall(clamp((a - k.ta) / (k.bw - k.ta), 0, 1)); if (k.lip < 0.02 && a > k.pa) return a < k.ta ? k.ty - k.r + sqrt(max(0, k.r * k.r - (a - k.ta) ** 2)) : bk; const da = min(a - k.a0, k.R * 0.999); return min(k.R - sqrt(k.R * k.R - da * da), bk); };
 // how far from the water
 export function seaD(x, y, z) {
-  y += 1.2 * SEA.dive - swell(x, z); const w = at(z); if (!w) return min(y, 1.7); const k = slice(w, x, K, true), a = far(w, x, z), da = a - k.a0; let d = y;
-  let back = 9, lean = 1; if (a < k.bw) { const u = clamp((a - k.ta) / (k.bw - k.ta), 0, 1), sl = k.ty * drop(u) / (k.bw - k.ta); lean = sqrt(1 + sl * sl); back = (y - k.ty * fall(u)) / lean; } else back = max(y, 0);
-  const crest = hypot(a, y - k.H); if (da > 0 && a < k.bw) { const arc = k.R - hypot(da, y - k.R), high = soft((atan2(da, k.R - y) - 1.8) / 1.2), h = max(k.rk - abs(arc - back), 0) / (k.rk + 1e-6); d = min(y, max(arc + max(0, crest / lean - arc) * (a < 0 ? high : 0), back) + h * h * k.rk / 4); } else if (da <= 0) d = min(y, crest);
-  if (k.lip > 0.02 && a < 3 && a > -9) { // the lip, thrown out over you
-    const va = a + k.tube * sin(k.th), vy = y - k.H - k.tube * cos(k.th), r = hypot(va, vy); let e = atan2(va, -vy) - k.th; if (e < -0.7) e += 2 * PI;
-    if (e > 0 && e < k.et) d = min(d, max(k.tube - r, back)); else if (e > 0 && e < k.lip) { const q = k.thick * (1 - (e - k.et) / (k.lip - k.et + 1e-6)) + 0.1; d = min(d, abs(r - k.tube - q / 2) - q / 2); } else { const u = r * cos(e - k.lip), t = k.thick * (1 - soft((k.lip - k.et) / 0.5)); d = min(d, hypot(r * sin(e - k.lip), u - clamp(u, k.tube, k.tube + t)) - 0.05 * min(1, k.lip)); }
-    if (k.fall > 0) { const pa = lipA(k, k.lip), py = lipY(k, k.lip), ua = -0.5 * k.fall, uy = -py * k.fall, t = clamp(((a - pa) * ua + (y - py) * uy) / max(1e-6, ua * ua + uy * uy), 0, 1); d = min(d, hypot(a - pa - ua * t, y - py - uy * t) - 0.05); }
+  y += 1.2 * SEA.dive - swell(x, z); const w = at(z); if (!w) return min(y, 1.7); const k = slice(w, x, K, true), a = far(w, x, z), da = a - k.a0;
+  let back = y - k.ty; if (a >= k.bw) back = y; else if (a > k.ta) { const u = (a - k.ta) / (k.bw - k.ta), sl = k.ty * drop(u) / (k.bw - k.ta); back = (y - k.ty * fall(u)) / sqrt(1 + sl * sl); }
+  const va = a - k.ta, vy = y - k.ty + k.r, nose = atan2(-va, vy), round = nose >= 0 && nose <= k.w, tip = hypot(va, vy) - k.r, cap = round || tip < 0 ? tip : 9; let d = min(y, cap);
+  if (da > 0 && a < k.bw && (!round || k.lip > 0.02)) d = min(d, max(k.R - hypot(da, y - k.R), back));
+  const reach = max(1, k.tube / TUBE); if (k.lip > 0.02 && a < 3 * reach && a > -6.5 * reach) { // the lip, thrown out over you
+    const ha = a - k.ca, hy = y - k.cy, r = hypot(ha, hy); let e = atan2(ha, -hy) - k.th; if (e < -0.7) e += 2 * PI;
+    if (e > 0 && e < k.et) d = min(d, max(k.tube - r, back)); else if (e > 0 && e < k.lip) { const q = mix(k.r, k.rt, (e - k.et) / (k.lip - k.et + 1e-6)); d = min(d, abs(r - k.tube - q) - q); }
+    if (k.lip > k.et) { const q = k.th + k.lip, R = k.tube + k.rt; d = min(d, hypot(ha - R * sin(q), hy + R * cos(q)) - k.rt); }
+    if (k.fall > 0) { const pa = lipA(k, k.lip), py = lipY(k, k.lip), ua = -0.5 * k.fall, uy = -py * k.fall, t = clamp(((a - pa) * ua + (y - py) * uy) / max(1e-6, ua * ua + uy * uy), 0, 1); d = min(d, hypot(a - pa - ua * t, y - py - uy * t) - 0.06); }
   }
   return min(d, 1.7);
 }
@@ -52,13 +64,13 @@ const lift = (x, z) => { const w = at(z); if (!w) return swell(x, z); const k = 
 export function level(x, z, n) { const y = lift(x, z); if (n) n.set(y - lift(x + 0.15, z), 0.15, y - lift(x, z + 0.15)).normalize(); return y; }
 // a place on the wave by metres of water, counted from the foot of the face: less than 0 is out in front, past the face it goes over the back
 export function surface(w, x, l, p, n) {
-  const k = slice(w, x), big = k.R * k.th; let a, y, c = 1, q = 0; if (l <= 0) { a = k.a0 + l; y = 0; } else if (l < big) { const e = l / k.R; a = k.R * sin(e) + k.a0; y = k.rk > 0.01 ? top(k, a) : k.R * (1 - cos(e)); c = cos(e); q = sin(e); } else { a = l - big; y = top(k, a); c = 0.97; q = -0.24; }
-  let z = w.z - a; z = w.z - (a - bend(w, x) * edge(a)); p.set(x, y + swell(x, z), z); n.set(0, c, q); return p;
+  const k = slice(w, x), big = k.R * k.th, over = big + k.r * k.th; let a, y, c = 1, q = 0; if (l <= 0) { a = k.a0 + l; y = 0; } else if (l < big) { const e = l / k.R; a = k.R * sin(e) + k.a0; y = k.R * (1 - cos(e)); c = cos(e); q = sin(e); } else if (l < over) { const e = k.th - (l - big) / k.r; a = k.ta - k.r * sin(e); y = k.ty - k.r + k.r * cos(e); c = cos(e); q = sin(e); } else { a = k.ta + l - over; y = top(k, a); const sl = k.ty * drop(clamp((a - k.ta) / (k.bw - k.ta), 0, 1)) / (k.bw - k.ta), m = sqrt(1 + sl * sl); c = 1 / m; q = -sl / m; }
+  const z = w.z - (a - bend(w, x) * edge(w, a)); p.set(x, y + swell(x, z), z); n.set(0, c, q); return p;
 }
-export const across = (w, x, z, y) => { const k = slice(w, x), a = far(w, x, z), da = a - k.a0; return da <= 0 ? da : a < 0 ? k.R * min(k.th, atan2(da, k.R - (y - swell(x, z)))) : k.R * k.th + a; };
+export const across = (w, x, z, y) => { const k = slice(w, x), a = far(w, x, z), da = a - k.a0; if (da <= 0) return da; if (a < k.pa) return k.R * min(k.th, atan2(da, k.R - (y - swell(x, z)))); return k.R * k.th + (a < k.ta ? k.r * (k.th - Math.asin(clamp((k.ta - a) / k.r, 0, 1))) : k.r * k.th + a - k.ta); };
 // how the water itself is moving at a place, seen from the waves
 export function stream(x, y, z, out) {
-  out.set(0, 0, -FLOW); const w = at(z); if (!w) return out; const k = slice(w, x, K, true), a = far(w, x, z), H = min(k.H, 3), c = (a - k.a0 * 0.4) / (3.4 * max(1, girth(w.big))), near = exp(-c * c) * min(1, H / 1.6), deep = exp(min(0, y) * 0.7);
+  out.set(0, 0, -FLOW - SEA.pull); const w = at(z); if (!w) return out; const k = slice(w, x, K, true), a = far(w, x, z), H = min(k.H, 3), c = (a - k.a0 * 0.4) / (3.4 * max(1, girth(w.big))), near = exp(-c * c) * min(1, H / 1.6), deep = exp(min(0, y) * 0.7);
   out.z += FLOW * near * deep * (0.1 + 0.45 * clamp(y / max(H, 0.4), 0, 1)); out.y += -c * near * deep * H * 1.5;
   const foam = k.broke * (1 - 0.8 * w.spent) * soft((y + 1.05) / 0.5) * soft((a - k.a0 + 1.6) / 1.2) * (1 - soft((a - 0.8) / 4)); if (foam > 0) { out.z += (0.2 - out.z) * foam * 0.95; out.y += foam * (a < 0 ? -1.6 : 0.8); } return out;
 }
@@ -73,20 +85,22 @@ export function ride(s, dt) {
   s.outT = w && toSea(s) ? (s.outT || 0) + dt : 0;
   if (w) {
     const k = slice(w, s.pos.x, K, true), a = far(w, s.pos.x, s.pos.z), y = s.pos.y - swell(s.pos.x, s.pos.z), up = clamp(y / k.H, 0, 1.2), on = a > k.a0 - 0.2 && a < 0.4, keen = w.good && w.b > 0.25 && k.s > -6, out = s.dir.z < -0.55 && !(c > 0.6);
-    const free = w.shut && a > 0.3; if (on && keen && !out && !free && !SEA.dive && (c > 0 || up * k.H > min(0.42 * k.H, 1.25))) { // the wave picks you up and shoves you along, the way you point
+    const free = w.shut && a > 0.3; if (on && keen && !out && !free && !SEA.dive && (c > 0 || s.eager !== false && up * k.H > min(0.42 * k.H, 1.25))) { // the wave picks you up and shoves you along, the way you point
       if (c < 1) { const want = 6, go = v.dot(D); S.copy(D).multiplyScalar(want).sub(v); v.addScaledVector(S, 1 - exp(-dt * (2.2 + 3.5 * up))); c = min(clamp(go / 3, 0, 1), c + dt * 2.6); s.wave = w; }
     } else if (c > 0 && (a < k.a0 - 13 || a > 1.8 || free || SEA.dive || !keen && !on || s.outT > 0.6 && a < k.a0 + 0.5)) c = max(0, c - dt * 2.2);
     if (c > 0.02) hold(s, w, k, a, up, c, dt);
     // you point out to sea: the wave lifts you up, over and down the other side
-    if (c < 0.5 && on && out && k.broke < 0.3) { const f = v.dot(F); if (f < 4.6) v.addScaledVector(F, (4.6 - f) * (1 - exp(-dt * 7))); }
+    if (c < 0.5 && on && (out || s.eager === false && c < 0.05 && up * k.H > 0.35 && !SEA.dive) && k.broke < 0.3) { const f = v.dot(F); if (f < 4.6) v.addScaledVector(F, (4.6 - f) * (1 - exp(-dt * 7))); }
     // foam: it drags you in with it for a moment, unless you have pushed under it
     const foam = k.broke * (1 - 0.7 * w.spent) * (a > k.a0 - 0.7 && a < 1.6 ? 1 : 0) * (1 - SEA.dive); s.foamT = foam > 0.2 ? (s.foamT || 0) + dt : max(0, (s.foamT || 0) - dt * 0.7); if (foam > 0.2) { const hold = foam * (1 - soft((s.foamT - 0.7) / 0.8)); v.z += (0.6 - v.z) * (1 - exp(-dt * 7 * hold)); s.wobble = max(s.wobble || 0, 0.25 * hold); } if (k.broke > 0.3 && c < 0.3 && s.foamT > 0.8 && a > k.a0 - 1.5 && a < 2 && v.z > -4) v.z += (-4 - v.z) * (1 - exp(-dt * 5 * soft((s.foamT - 0.8) / 0.6)));
   } else c = max(0, c - dt * 2.2);
   // floating: the water carries you, and drags on you when you go through it
-  if (c < 1) { S.copy(F).multiplyScalar(FLOW).sub(v); const r = S.length(); v.addScaledVector(S, min(1, (0.2 + 0.13 * r) * (1 - c) * dt)); }
-  s.caught = c; t.copy(F).multiplyScalar(FLOW * (1 - c)); v.sub(t); if (turned) { flip(s); t.x *= -1; }
+  if (c < 1) { S.copy(F).multiplyScalar(FLOW + SEA.pull).sub(v); const r = S.length(); v.addScaledVector(S, min(1, (0.2 + 0.13 * r) * (1 - c) * dt)); }
+  s.caught = c; t.copy(F).multiplyScalar((FLOW + SEA.pull) * (1 - c)); v.sub(t); if (turned) { flip(s); t.x *= -1; }
 }
 ride.flow = -FLOW; ride.level = level;
+// fast up the face: the crest is round, but you do not hug it, you fly
+ride.lift = s => { if (s.vel.y < 1.9 || !(s.caught > 0.4)) return false; const w = at(s.pos.z); if (!w) return false; const k = slice(w, s.pos.x, K, true); return k.lip < 1.2 && far(w, s.pos.x, s.pos.z) > k.pa - 0.12 && s.pos.y - swell(s.pos.x, s.pos.z) > k.H * 0.8; };
 // up on the wave. x here always runs the way the wave peels
 function hold(s, w, k, a, up, c, dt) {
   const n = s.ground, v = s.vel, H = k.H, dt1 = dt; dt *= c; F.set(0, 0, -1).addScaledVector(n, n.z); if (F.lengthSq() < 1e-4) return; F.normalize(); T.copy(F).multiplyScalar(FLOW * (1 - 0.3 * up)); const on = a < 0.4; if (!on) T.multiplyScalar(0.6); const face = v.dot(D) < 0 ? -1 : 1; D.multiplyScalar(face); S.crossVectors(n, D);
@@ -95,7 +109,7 @@ function hold(s, w, k, a, up, c, dt) {
   // out on the flat there is nothing to push you: you slow down, and the wave comes after you
   const lag = clamp((k.a0 - 1 - a) / 5, 0, 1); if (lag > 0 && v.z > -3.4) v.z += (-3.4 - v.z) * (1 - exp(-dt * 1.7 * lag));
   // not steering, out on the flat in front? The board eases round, back to the wave, and in under the lip when it throws over you
-  const roof = w.shut ? 0 : soft(k.lip / 2), home = mix(k.a0, max(k.a0, 0.68 * lipA(k, k.lip)), roof); s.steerT = abs(s.turnV || 0) > 0.2 ? 0 : (s.steerT || 0) + dt1; if (s.steerT > 0.3 && up * H < 0.3 + 0.5 * roof && a < home + 0.6) { const out = clamp((home - 0.5 - a) / 3, 0, 1), want = -0.12 - 0.75 * out, d = want - atan2(v.z, v.x), r = clamp(atan2(sin(d), cos(d)) * 3, -1.5, 1.5) * clamp((s.steerT - 0.3) * 3, 0, 1) * dt; v.applyAxisAngle(n, -r); s.dir.applyAxisAngle(n, -r); }
+  const roof = w.shut ? 0 : soft(k.lip / 2), home = mix(k.a0 * (1 - 0.42 * soft((w.big - 2.2) / 1.6)), max(k.a0, 0.68 * lipA(k, k.lip)), roof); s.steerT = abs(s.turnV || 0) > 0.2 ? 0 : (s.steerT || 0) + dt1; if (s.steerT > 0.3 && up * H < 0.3 + 0.5 * roof + 1.6 * soft((w.big - 2.2) / 1.6) && a < home + 0.6) { const out = clamp((home - 0.5 - a) / 3, 0, 1), want = -0.12 - 0.75 * out, d = want - atan2(v.z, v.x), r = clamp(atan2(sin(d), cos(d)) * 3, -1.5, 1.5) * clamp((s.steerT - 0.3) * 3, 0, 1) * dt; v.applyAxisAngle(n, -r); s.dir.applyAxisAngle(n, -r); }
   // up at the top without the speed to fly, the lip turns you back down the face
   const crest = a > -0.15 && a < 3; if (s.outT > 0.6) { if (v.z > -3.4 && up > 0.3) v.z -= 9 * dt; } else if (crest ? v.z < 1.6 && !w.shut : on && up > 0.74 && v.y > -0.6 && v.y < 2.6 && v.x > 0.5 && !(w.shut && s.dir.z < -0.3)) { const r = -(crest ? 3.4 : clamp((up - 0.74) * 9, 0, 1) * 2.1) * dt; v.applyAxisAngle(n, r); s.dir.applyAxisAngle(n, r); }
   // a steep face throws you along it

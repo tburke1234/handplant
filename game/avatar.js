@@ -1,9 +1,9 @@
 // The rider: a head, a body and two long arms. No legs, because the hands do the
 // standing. Posed every frame from the real head and hands.
 import * as THREE from '../vendor/three.module.min.js';
-import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=19';
-import { bytes } from './scene.js?v=19';
-import { TUNE } from './skater.js?v=19';
+import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=20';
+import { bytes } from './scene.js?v=20';
+import { TUNE } from './skater.js?v=20';
 const V = THREE.Vector3, HIDDEN_FROM_SELF = 5, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const YOU = { fur: '#37406b', face: '#e2b48c', helmet: '#f0553a', vest: '#f5b02e' };
 
@@ -123,8 +123,8 @@ export class Avatar {
       const w = j4.set(0, 0.049, 0.094).applyQuaternion(a.q).add(H2.position); d1.subVectors(w, sh); const D = d1.length() || 1e-4, k = Math.max(1, D / 0.6 * 1.015), l1 = 0.3 * k, x = D / 2, hgt = Math.sqrt(Math.max(0.0004, l1 * l1 - x * x)); d1.divideScalar(D);
       const pole = d3.copy(R).multiplyScalar(side * (this.own ? 0.75 : 1)).addScaledVector(F, this.own ? -0.75 : -0.42).addScaledVector(up, this.own ? -0.7 : 0.12); pole.addScaledVector(d1, -pole.dot(d1)).normalize(); const e = j5.copy(sh).addScaledVector(d1, x).addScaledVector(pole, hgt); if (a.elbow.lengthSq() === 0 || a.elbow.distanceTo(e) > 0.6) a.off = null; d5.subVectors(e, sh); a.off = a.off ? a.off.lerp(d5, 1 - Math.exp(-dt * 30)) : d5.clone(); e.copy(sh).add(a.off); a.elbow.copy(e); a.arm.bend(sh, e, w, F);
     });
-    // ---- back and front flips turn the whole picture, never the player's own view
-    const G = this.group; G.position.set(0, 0, 0); G.quaternion.identity(); if (s.body) { const an = smooth(s.body.u) * 0.75 + s.body.u * 0.25; Q.setFromAxisAngle(d1.set(-s.flat.z, 0, s.flat.x), s.body.way * an * Math.PI * 2); d2.copy(s.headW).lerp(s.boardP, 0.48); G.quaternion.copy(Q); G.position.copy(d2).sub(d3.copy(d2).applyQuaternion(Q)); }
+    // ---- back and front flips turn all of you
+    const G = this.group; G.position.set(0, 0, 0); G.quaternion.identity(); if (s.whirl(Q, d2)) { G.quaternion.copy(Q); G.position.copy(d2).sub(d3.copy(d2).applyQuaternion(Q)); }
   }
 }
 const UP = new V(0, 1, 0), ZZ = new V(0, 0, 1), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), M = new THREE.Matrix4();

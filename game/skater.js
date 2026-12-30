@@ -3,11 +3,11 @@
 // It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
 // so a headset, a phone and the demo rider all ride the same board.
 import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=19';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=20';
 // Which way you are looking, level, whatever your head is doing: chin down or up it still knows ahead from behind
 export const ahead = (q, out) => { AH.set(0, 0, -1).applyQuaternion(q); AU.set(0, 1, 0).applyQuaternion(q); out.set(AH.x - AH.y * AU.x, 0, AH.z - AH.y * AU.z); return out.lengthSq() > 1e-4 ? out.normalize() : out.set(0, 0, -1); }; const AH = new Vector3(), AU = new Vector3();
-import { Loose } from './loose.js?v=19'; import { Foot, WALK } from './foot.js?v=19';
-import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=19';
+import { Loose } from './loose.js?v=20'; import { Foot, WALK } from './foot.js?v=20';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=20';
 
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -104,6 +104,7 @@ export class Skater {
     this.toWorld(head.p, this.headW); if (!this.off) this.blockHead();
     Y.setFromAxisAngle(UP, this.yaw); this.headQ.copy(Y).multiply(head.q);
     for (const h of this.hands) { h.quat.copy(Y).multiply(h.quatL); if (!h.valid) this.toWorld(h.local, h.pos); }
+    if (this.rest) { this.rest *= exp(-dt * 13); if (abs(this.rest) < 2e-3) this.rest = 0; }
     if (this.off) { this.pose(dt); return; } this.air(dt); this.grabs(dt); this.groundTricks(dt); this.scoring(dt); this.duckHits(dt); this.pose(dt);
   }
 
@@ -127,7 +128,7 @@ export class Skater {
   adrift() { this.vel.add(this.tide); this.tide.set(0, 0, 0); this.caught = 0; }      // at sea your speed is told as the water sees it. This turns it back into speed through the world
   getOff(fling) {
     if (this.off) return; this.adrift(); const v = E1.copy(this.vel), spin = F1.set(0, 0, 0); if (fling) { v.copy(fling.board); spin.copy(fling.spin); } this.loose.start(this.boardP, this.boardQ, v, spin);
-    this.off = true; this.offAge = 0; this.tumble = 0; this.grind = this.flip = this.body = this.grab = this.plant = null; this.grounded = false; this.manual = 0; this.slide = 0; this.combo.open && (this.combo.live = 0); for (const h of this.hands) { h.on = false; h.holding = null; h.carry = false; h.pushing = 0; h.away = false; }
+    this.off = true; this.offAge = 0; this.tumble = 0; if (this.body) this.rest = this.body.way * (this.body.a - Math.round(this.body.a)); this.grind = this.flip = this.body = this.grab = this.plant = null; this.grounded = false; this.manual = 0; this.slide = 0; this.combo.open && (this.combo.live = 0); for (const h of this.hands) { h.on = false; h.holding = null; h.carry = false; h.pushing = 0; h.away = false; }
     this.toWorld(this.lastHead || B.set(this.feet.x, this.eyeY, this.feet.z), this.headW); this.foot.start(this.headW, fling ? fling.you : D.copy(this.vel).setY(max(this.vel.y, 0) + 1.6)); this.emit('off');
   }
   // the board comes flying back and slides in under you
@@ -210,7 +211,7 @@ export class Skater {
     }
     if (this.sea) return; const up = min(a.mv, b.mv);
     if (!a.free && !b.free && up > 1.5 && up > max(abs(a.mf), abs(b.mf), abs(a.mu), abs(b.mu)) && (this.supported ? this.touchdown > 0.2 : this.popT < 0.1)) this.pop(1.5 + up * 1.05);
-    if (best && !this.supported && !this.plant && this.airT > 0.12 && s > 2.3 && this.flickT < 0 && this.timeToGround() > 0.26) { this.flickT = 0.4; if (this.startFlip(flipFor(best.mu, best.mf), s > 4 ? 1 : 0)) this.emit('tap', { hand: best, power: 0.6 }); }
+    if (best && !this.supported && !this.plant && this.airT > 0.12 && s > 2.3 && this.flickT < 0 && this.timeToGround() > 0.26) { this.flickT = 0.4; if (this.anyFlip(flipFor(best.mu, best.mf), s > 4 ? 1 : 0)) this.emit('tap', { hand: best, power: 0.6 }); }
   }
   // how far the board has to come round to point where you look, along whatever it is standing on. Looking at a wall means up it
   toLook() {
@@ -300,7 +301,7 @@ export class Skater {
     if (this.supported) this.shove(h, S, dt);
     else if (!this.plant) {
       // in the air your hands carry you: hold on, haul up, push off
-      const want = h.grip && h.age < 0.09 ? 0 : max(into, 0) * 1.22, vn = this.vel.dot(h.n);
+      const want = h.grip && h.age < 0.09 ? 0 : this.sea ? min(1.3, max(into, 0) * 0.3) : max(into, 0) * 1.22, vn = this.vel.dot(h.n);
       if (vn < want) this.vel.addScaledVector(h.n, want - vn);
       D.copy(S).sub(this.vel); D.addScaledVector(h.n, -D.dot(h.n));
       const most = (h.grip ? 220 : this.popT < 0.22 ? 0 : 42) * dt; if (D.length() > most) D.setLength(most); this.vel.add(D);
@@ -369,7 +370,7 @@ export class Skater {
     if (was && this.ground.y < 0.6 && before > 1.5 && this.onWall() && this.popT > 0.2) { // tyres hold the wall while you carry speed
       const d = sdf(this.pos.x, this.pos.y, this.pos.z) - TUNE.wheel; if (d > 0 && d < 0.09) { normal(sdf, this.pos, N); const w = this.onWall(); if (w && N.x * w[2] + N.z * w[3] < -0.5) { this.pos.addScaledVector(N, -d); const o = this.vel.dot(N); if (o > 0) this.vel.addScaledVector(N, -o); } }
     }
-    if (this.sea && was && this.popT > 0.2) { const d = sdf(this.pos.x, this.pos.y, this.pos.z) - TUNE.wheel; if (d > 0 && d < 0.08) { normal(sdf, this.pos, N); const o = this.vel.dot(N); if (o < 1.1) { this.pos.addScaledVector(N, -d); if (o > 0) this.vel.addScaledVector(N, -o); } } }      // water moves: stay on it
+    if (this.sea && was && this.popT > 0.2 && !this.sea.lift(this)) { const d = sdf(this.pos.x, this.pos.y, this.pos.z) - TUNE.wheel; if (d > 0 && d < (this.caught > 0.4 ? 0.08 : 0.3)) { normal(sdf, this.pos, N); const o = this.vel.dot(N); if (o < 1.1) { this.pos.addScaledVector(N, -d); if (o > 0) this.vel.addScaledVector(N, -o); } } }      // water moves: stay on it
     for (let i = 0; i < 3; i++) {
       const d = sdf(this.pos.x, this.pos.y, this.pos.z) - TUNE.wheel; if (d > 0.012) break;
       normal(sdf, this.pos, N); if (d < 0) this.pos.addScaledVector(N, -d);
@@ -428,7 +429,7 @@ export class Skater {
     const air = this.airT; this.touchdown = 0; if (air < 0.08) return;
     this.emit('land', { power: clamp(hit / 6, 0.1, 1), air }); this.dipV += min(hit, 6) * 0.42;
     if (this.flip) { if (this.flip.u > 0.55 || !this.autoTurn) this.endFlip(); else return this.crash(); }
-    if (this.body) { if (this.body.u > 0.7) this.endBody(); else return this.crash(); }
+    if (this.body) { if (this.body.turns - this.body.a < 0.3) this.endBody(); else return this.crash(); }
     // come down sideways, on an edge, or from the clouds, and you are off
     if (hit > 9.6) return this.crash('drop', hit, this.ground.clone()); const flat = hypot(this.vel.x, this.vel.z), across = flat > 2.4 && !this.vert && this.ground.y > 0.8 ? abs(this.vel.x * this.dir.x + this.vel.z * this.dir.z) / flat / max(0.3, hypot(this.dir.x, this.dir.z)) : 1; const sure = this.sure; this.sure = false; if (across < 0.36 && air > 0.3 && !sure && this.autoTurn) return this.crash('sideways', hit);
     const height = this.peakY - max(this.takeoffY, this.pos.y), turns = Math.round(abs(this.spin) / PI);
@@ -522,9 +523,10 @@ export class Skater {
     if (this.flip || this.body) {
       const left = max(0.08, this.timeToGround() - 0.05);
       const f = this.flip; if (f) { const rush = clamp((1 - f.u) * f.time / left, 1, 2.6); f.u += dt / f.time * rush; f.t += dt; f.ease *= exp(-dt * 11); if (f.u >= 1) this.endFlip(); }
-      const b = this.body; if (b) { b.u += dt / b.time * clamp((1 - b.u) * b.time / left, 0.8, 1.7); if (b.u >= 1) this.endBody(); }
+      // front and back flips: all of you goes round, quicker when the ground is close, slower when there is time
+      const b = this.body; if (b) { const want = clamp((b.turns - b.a) / max(0.08, left * 0.86), this.strapped ? 0.72 : 1, 2.6) * min(1, 0.25 + (b.turns - b.a) * 5); b.v += (want - b.v) * (1 - exp(-dt * 10)); b.a += b.v * dt; b.u = b.a / b.turns; if (b.turns - b.a < 0.012) this.endBody(); }
     }
-    if (w.flip) this.startFlip(w.flip); if (w.body) { this.bodyWant = w.body; this.bodyFor = 0.5; } if (this.bodyWant && !this.supported) { this.bodyFor -= dt; this.startBody(this.bodyWant); if (this.body || this.bodyFor < 0) this.bodyWant = 0; } if (!w.plant || this.supported) this.hung = false; else if (!this.plant && !this.hung) this.hung = this.startPlant();
+    if (w.flip) this.anyFlip(w.flip); if (w.body) { this.bodyWant = w.body; this.bodyFor = 0.5; } if (this.bodyWant && !this.supported) { this.bodyFor -= dt; this.startBody(this.bodyWant); if (this.body || this.bodyFor < 0) this.bodyWant = 0; } if (!w.plant || this.supported) this.hung = false; else if (!this.plant && !this.hung) this.hung = this.startPlant();
     if (this.supported || this.plant) return;
     // turning round in mid air, in your room or on the keys, counts as a spin
     const spin = w.follow != null ? clamp(w.follow * 7 / 8.6, -0.95, 0.95) + (w.spin || 0) : w.spin || 0; this.spinV = (this.spinV || 0) + (spin * 8.6 - (this.spinV || 0)) * (1 - exp(-dt * (w.follow != null ? 26 : 12)));
@@ -532,6 +534,10 @@ export class Skater {
     else if (abs(this.spinV) > 0.05) { const a = this.spinV * dt; this.spin += a; if (this.vert) this.dir.applyAxisAngle(this.ground, a); else { this.turn(a); this.dir.applyAxisAngle(UP, a); } }
     if (this.vert && this.autoTurn && !spin && this.vel.y < 1.4 && this.vertTurn < PI && this.peakY - this.takeoffY > 0.12) { const a = min(PI - this.vertTurn, 5.4 * dt); this.vertTurn += a; this.dir.applyAxisAngle(this.ground, a * this.vertAt); }
   }
+  // strapped to a snowboard, forward and back turn you over, board and all
+  anyFlip(kind, tier) { const way = this.strapped ? { imp: -1, hard: -1, inward: -1, shove: 1, varial: 1, vheel: 1 }[kind] : 0; return way ? this.startBody(way) : this.startFlip(kind, tier); }
+  // how far over you are right now: the turn, and the point it goes round
+  whirl(q, at) { const b = this.body, a = b ? b.way * b.a : this.rest || 0; if (abs(a) < 1e-3) return false; q.setFromAxisAngle(at.set(-this.flat.z, 0, this.flat.x), a * PI * 2); at.copy(this.headW).lerp(this.boardP, 0.48); return true; }
   startFlip(kind, tier = 0) {
     if (this.supported || this.grab || this.bail || this.plant || this.airT < 0.03) return false; const set = FLIPS[kind], f = this.flip;
     if (f) { // tap again mid flip for the bigger one
@@ -546,8 +552,12 @@ export class Skater {
     const f = this.flip; this.flip = null; if (!f) return; const [name, pts, , yaw] = f.set[f.tier]; if (abs(yaw % 1) === 0.5) this.dir.negate();
     const pre = f.late ? 'Late ' : this.didPop && !this.airTricks ? this.prefix : ''; this.trick(name, Math.round(pts * (pre ? 1.4 : 1)), pre ? pre + name.toLowerCase().replace(/^(\d)/, '$1') : name); this.airTricks = 1; this.offT = this.oneT = -0.15; this.emit('catch');
   }
-  startBody(way) { if (this.supported || this.body || this.bail || this.plant || this.airT < 0.03) return; const left = this.timeToGround(); if (left < 0.42) return; this.body = { way, u: 0, time: clamp(left * 0.86, 0.45, 0.95) }; this.grab = null; this.emit('flip'); }
-  endBody() { const b = this.body; this.body = null; const cork = abs(this.spin) > 2.2; this.trick(cork ? 'Corked 360' : b.way > 0 ? 'Backflip' : 'Frontflip', cork ? 700 : 450); this.airTricks = 1; }
+  startBody(way) {
+    const b = this.body; if (this.supported || this.bail || this.plant || this.airT < 0.03) return false; const left = this.timeToGround();
+    if (b) { if (!this.strapped || b.way !== way || b.turns > 2 || b.a < 0.15 || left < (b.turns + 1 - b.a) * 0.42) return false; b.turns++; b.u = b.a / b.turns; this.emit('flip'); return true; } // again while you are over: twice round
+    if (left < 0.42) return false; this.flip = null; this.body = { way, u: 0, a: 0, v: 0.5, turns: 1 }; this.rest = 0; this.grab = null; this.emit('flip'); return true;
+  }
+  endBody() { const b = this.body, n = b.turns, name = b.way > 0 ? 'Backflip' : 'Frontflip', more = ['', 'Double ', 'Triple '][n - 1]; this.body = null; this.rest = b.way * (b.a - n); const cork = abs(this.spin) > 2.2; this.trick(cork ? 'Corked 360' : name, (cork ? 700 : 450) * n * (n > 1 ? 1.3 : 1), cork ? more + (more ? 'corked 360' : 'Corked 360') : more ? more + name.toLowerCase() : name); this.airTricks = 1; }
 
   grabs(dt) {
     const w = this.wish, up = this.autoTurn && !this.supported && !this.plant && this.airT > 0.06 && !this.flip && !this.body;

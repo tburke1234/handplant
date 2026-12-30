@@ -15,8 +15,8 @@ and climb with your hands.
 | Obby | Nine obstacles high over the beach, with checkpoints and a best time |
 | Tag | Skate away from whoever is it. Least time as it wins |
 | Battle | Pistols, bows and swords. Knock the others off their boards, first to 7 wins |
-| Snowboard | Race three others down a mountain. First to the bottom wins |
-| Surf | Waves roll in, stand up, break and crash. Some are small, some are five metres tall, and big ones score more. Catch one, ride it until it shuts down, then swim or paddle out to the next. Turns, airs, rubber ducks and barrels score |
+| Snowboard | Race three others down a mountain. First to the bottom wins. Backflips and frontflips turn all of you over, not just the board |
+| Surf | Waves roll in, stand up, break and crash. Some are small, some are five metres tall, and big ones score more. Catch one, ride it until it shuts down, then swim or paddle out to the next. Turns, airs, rubber ducks and barrels score. Now and then the sea pulls back, rocks and an old shipwreck come out of the water, and a tsunami twice as tall rolls in for five times the points |
 | Sandbox | Do anything, on the mountain or in the park: jumps, rails, speed pads, trampolines, riders, weapons, beach balls, moon gravity, super speed |
 | Points race | Gates, tricks and places all score. Highest points wins |
 
@@ -27,6 +27,12 @@ In a battle, X swaps weapon in the headset, 1 to 3 or the mouse wheel on a compu
 and the buttons at the top on a phone. Three hits and you are off the board. In the
 headset the weapons are really in your hands: one hand holds
 it and the other stays on the board. Squeeze the other hand to swap. A swinging sword sends shots back.
+
+Surfing in the headset, a wave only takes you if you paddle for it with both hands, and
+standing still on it lets the foam catch up. Look up the wave and down it to stay ahead.
+
+On the snowboard, jump, then push the left stick back (or press arrow down, or swipe
+down on Jump) for a backflip, and up for a frontflip. Do it again in the air for a double.
 
 In the sandbox, click the left stick in VR for the list of things. On a computer each
 thing has a key, shown on the left. On a phone, tap Add things. What you build lands

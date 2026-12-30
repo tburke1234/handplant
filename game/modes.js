@@ -1,16 +1,16 @@
 // The games: tag, battles and the points race. Only the rules live here; stage.js draws them.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { sdf } from './park.js?v=19';
-import { Bot } from './bot.js?v=19';
-import { POINTS, FINISH, WALL, hitBy } from './course.js?v=19';
-import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=19';
-import { TUNE } from './skater.js?v=19';
-import { ARMS, KINDS, paceOf } from './arms.js?v=19';
-import { Builder, PIECES, MOST } from './build.js?v=19';
-import { Balls } from './balls.js?v=19';
-import { SEA, WAVES, ride } from './wave.js?v=19'; import { surfing } from './surf.js?v=19';
-import { WALK } from './foot.js?v=19';
-import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=19';
+import { sdf } from './park.js?v=20';
+import { Bot } from './bot.js?v=20';
+import { POINTS, FINISH, WALL, hitBy } from './course.js?v=20';
+import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=20';
+import { TUNE } from './skater.js?v=20';
+import { ARMS, KINDS, paceOf } from './arms.js?v=20';
+import { Builder, PIECES, MOST } from './build.js?v=20';
+import { Balls } from './balls.js?v=20';
+import { SEA, WAVES, ride } from './wave.js?v=20'; import { surfing } from './surf.js?v=20';
+import { WALK } from './foot.js?v=20';
+import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=20';
 const { min, max, abs, hypot, random, atan2, ceil, floor, PI } = Math, clamp = (v, a, b) => max(a, min(b, v)), V = () => new Vector3(), UP = new Vector3(0, 1, 0), bell = () => (random() + random() + random() - 1.5) / 1.5;
 export const GAMES = {
   free: { name: 'Free skate', what: 'The whole park to yourself. Find every trick.', brief: 'The whole park to yourself' },
@@ -18,7 +18,7 @@ export const GAMES = {
   tag: { name: 'Tag', what: 'One rider is it. Get close to pass it on. Least time as it wins.', brief: 'Least time as it wins' },
   blast: { name: 'Battle', what: 'Pistols, bows and swords. Knock the others off their boards, first to 7 wins.', brief: 'Pistols, bows and swords, first to 7' },
   snow: { name: 'Snowboard', what: 'Race down the mountain. Speed gates give you a boost, first to the bottom wins.', brief: 'First to the bottom wins' },
-  surf: { name: 'Surf', what: 'Catch a wave, ride it until it crashes, then swim out to the next. Turns, airs and barrels score.', brief: 'Catch it, ride it, swim back out' },
+  surf: { name: 'Surf', what: 'Catch a wave, ride it until it crashes, then swim out to the next. Now and then a tsunami comes.', brief: 'Catch it, ride it, swim back out' },
   sandbox: { name: 'Sandbox', what: 'Do anything. Build jumps, add riders, grab weapons, throw balls, turn gravity down.', brief: 'Build, riders, weapons, moon gravity' },
   race: { name: 'Points race', what: 'Three laps through the gates. Gates and tricks both score, highest points wins.', brief: 'Gates and tricks, highest points wins' },
 };
@@ -38,7 +38,7 @@ export class Modes {
   get on() { return this.game !== 'free'; }
   get snowy() { return this.game === 'snow' || this.game === 'sandbox' && this.where === 'hill'; }
   // how heavy and how quick everything is right now
-  feel() { const sea = SEA.on = this.game === 'surf'; this.you.s.sea = sea ? ride : null; if (!sea) { WAVES.length = 0; SEA.dive = 0; this.riding = null; this.you.s.caught = 0; this.you.s.tide.set(0, 0, 0); } Object.assign(TUNE, this.game === 'surf' ? WATER : this.snowy ? SNOW : WHEELS); WALK.gravity = FEET; if (this.game !== 'sandbox') return; if (this.fast) Object.assign(TUNE, FAST, { drag: TUNE.drag * 0.6, wind: TUNE.wind * 0.5 }); if (this.moon) { TUNE.gravity = MOON; WALK.gravity = MOON * 1.1; } }
+  feel() { const sea = SEA.on = this.game === 'surf'; this.you.s.strapped = this.snowy; this.you.s.sea = sea ? ride : null; if (!sea) { WAVES.length = 0; SEA.dive = SEA.low = SEA.pull = 0; SEA.rocks.length = 0; this.tsu = null; this.riding = null; this.you.s.caught = 0; this.you.s.tide.set(0, 0, 0); } Object.assign(TUNE, this.game === 'surf' ? WATER : this.snowy ? SNOW : WHEELS); WALK.gravity = FEET; if (this.game !== 'sandbox') return; if (this.fast) Object.assign(TUNE, FAST, { drag: TUNE.drag * 0.6, wind: TUNE.wind * 0.5 }); if (this.moon) { TUNE.gravity = MOON; WALK.gravity = MOON * 1.1; } }
   say(big, small, tone, quiet) { this.out.push({ type: 'say', big, small, tone, quiet }); }
   noise(name, power = 0.7) { this.out.push({ type: 'noise', name, power }); }
   start(game) {
