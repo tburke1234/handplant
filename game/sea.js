@@ -2,9 +2,9 @@
 // sheet per wave into it: flat water in front, up the face, out along the lip, back over its top and down
 // behind. Foam stays on the water where a wave has broken, so the next wave carries it up its face.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, ball, rod } from './geo.js?v=26';
-import { buildShore } from './shore.js?v=26';
-import { WAVES, SEA, START_X, TUBE, girth, broad, long, spot, swell, FLOW, GAP, FRONT, FLOOR, at, far, slice, surface, across, level, lipA, lipY, rise, cusp, bedAt } from './wave.js?v=26';
+import { INK, merge, ball, rod } from './geo.js?v=27';
+import { buildShore } from './shore.js?v=27';
+import { WAVES, SEA, START_X, TUBE, girth, broad, long, spot, swell, FLOW, GAP, FRONT, FLOOR, at, far, slice, surface, across, level, lipA, lipY, rise, cusp, bedAt } from './wave.js?v=27';
 const ONE = new THREE.Vector3(1, 1, 1);
 const V = THREE.Vector3, { min, max, abs, sin, cos, PI, hypot, floor, random, sqrt } = Math, clamp = (v, a, b) => max(a, min(b, v)), rnd = (a, b) => a + (b - a) * random();
 // one tile of water: its slope both ways, small ripples, and the lace that foam leaves behind

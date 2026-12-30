@@ -2,8 +2,8 @@
 // ride it until it shuts down, falls on you or you leave it over the back. Then you swim or paddle out
 // to the next one: first a wall of white water to get under, and behind it a fresh wave.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { TUNE } from './skater.js?v=26';
-import { WAVES, SEA, START_X, FLOW, GAP, FLOOR, reframe, GIANT, quick, throws, long, girth, swell, wave, at, far, slice, fly, tubed, across, level, seaD, froth, lipY } from './wave.js?v=26';
+import { TUNE } from './skater.js?v=27';
+import { WAVES, SEA, START_X, FLOW, GAP, FLOOR, reframe, GIANT, quick, throws, long, girth, swell, wave, at, far, slice, fly, tubed, across, level, seaD, froth, lipY } from './wave.js?v=27';
 const { min, max, abs, hypot, sqrt, sign, random, sin, cos, exp, PI, round } = Math, clamp = (v, a, b) => max(a, min(b, v)), soft = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t, V = () => new Vector3(), D = V(), P = V(), K = {}, LEAD = 13, HOLD = 0.36;
 // how long the water holds you under: a small wave rolls you once, a big one keeps you
 const held = big => clamp(0.45 + 0.55 * big, 0.65, 2.4), inTube = s => tubed(s.headW);

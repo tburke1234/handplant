@@ -1,16 +1,16 @@
 // The games: tag, battles and the points race. Only the rules live here; stage.js draws them.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { sdf } from './park.js?v=26';
-import { Bot } from './bot.js?v=26';
-import { POINTS, FINISH, WALL, hitBy } from './course.js?v=26';
-import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=26';
-import { TUNE } from './skater.js?v=26';
-import { ARMS, KINDS, paceOf } from './arms.js?v=26';
-import { Builder, PIECES, MOST } from './build.js?v=26';
-import { Balls } from './balls.js?v=26';
-import { SEA, WAVES, ride } from './wave.js?v=26'; import { surfing } from './surf.js?v=26'; import { boogie } from './boogie.js?v=26';
-import { WALK } from './foot.js?v=26';
-import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=26';
+import { sdf } from './park.js?v=27';
+import { Bot } from './bot.js?v=27';
+import { POINTS, FINISH, WALL, hitBy } from './course.js?v=27';
+import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=27';
+import { TUNE } from './skater.js?v=27';
+import { ARMS, KINDS, paceOf } from './arms.js?v=27';
+import { Builder, PIECES, MOST } from './build.js?v=27';
+import { Balls } from './balls.js?v=27';
+import { SEA, WAVES, ride } from './wave.js?v=27'; import { surfing } from './surf.js?v=27'; import { boogie } from './boogie.js?v=27';
+import { WALK } from './foot.js?v=27';
+import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=27';
 const { min, max, abs, hypot, random, atan2, ceil, floor, PI } = Math, clamp = (v, a, b) => max(a, min(b, v)), V = () => new Vector3(), UP = new Vector3(0, 1, 0), bell = () => (random() + random() + random() - 1.5) / 1.5;
 export const GAMES = {
   free: { name: 'Free skate', what: 'The whole park to yourself. Find every trick.', brief: 'The whole park to yourself' },
@@ -19,7 +19,7 @@ export const GAMES = {
   blast: { name: 'Battle', what: 'Pistols, bows and swords. Knock the others off their boards, first to 7 wins.', brief: 'Pistols, bows and swords, first to 7' },
   snow: { name: 'Snowboard', what: 'Race down the mountain. Speed gates give you a boost, first to the bottom wins.', brief: 'First to the bottom wins' },
   surf: { name: 'Surf', what: 'Catch a wave and go with it to the beach, or turn along it and ride the wall. Now and then a tsunami comes.', brief: 'Catch it, ride it in, swim back out' },
-  boogie: { name: 'Boogie board', what: 'Start on the beach with the board under your arm. Skim the wet sand standing up, or wade out and ride the little crashing waves back in.', brief: 'Skim the sand, ride the waves in' },
+  boogie: { name: 'Boogie board', what: 'Start on the beach with the board under your arm. Run, jump on it and skim standing up, or wade out and ride the little crashing waves back in.', brief: 'Skim the sand, ride the waves in' },
   sandbox: { name: 'Sandbox', what: 'Do anything. Build jumps, add riders, grab weapons, throw balls, turn gravity down.', brief: 'Build, riders, weapons, moon gravity' },
   race: { name: 'Points race', what: 'Three laps through the gates. Gates and tricks both score, highest points wins.', brief: 'Gates and tricks, highest points wins' },
 };

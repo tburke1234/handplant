@@ -1,8 +1,8 @@
 // What the snow run looks like. hill.js holds the same ground, kickers, rails and trees as solid things.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, tint, box, rod, ball } from './geo.js?v=26';
-import { furniture } from './built.js?v=26';
-import { STRIP, LONG, FINISH2, snowY, midX, wide, downAt, sunlit, PINES, KICKS, BOOSTS, RAILS3 } from './hill.js?v=26';
+import { INK, merge, tint, box, rod, ball } from './geo.js?v=27';
+import { furniture } from './built.js?v=27';
+import { STRIP, LONG, FINISH2, snowY, midX, wide, downAt, sunlit, PINES, KICKS, BOOSTS, RAILS3 } from './hill.js?v=27';
 const V = THREE.Vector3, UP = new V(0, 1, 0), { min, max, abs, sin, cos, PI, hypot, floor } = Math, DISPLAY = '"Shrikhand", "Cooper Black", serif', soft = t => { t = max(0, min(1, t)); return t * t * (3 - 2 * t); };
 export const DEEP = 0.07;      // everything is drawn this much higher than it is solid: the board sits in the snow and hands sink in a little
 const bare = g => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; }, P = (a, b, c) => new V(a, b, c), glow = (c, k, o = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), ...o });

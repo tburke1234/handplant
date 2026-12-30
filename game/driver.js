@@ -1,8 +1,8 @@
 // A pretend head and pair of hands for anyone without a headset, and for the demo
 // rider. Keys and taps become wishes; this moves the arms so it all looks alive.
 import { Vector3, Quaternion, Euler } from '../vendor/three.module.min.js';
-import { TUNE } from './skater.js?v=26';
-import { flipFor } from './tricks.js?v=26';
+import { TUNE } from './skater.js?v=27';
+import { flipFor } from './tricks.js?v=27';
 
 const HEAD = 1.5, UP = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
@@ -61,7 +61,7 @@ export class Driver {
     this.sway += ((pushing ? pushing.side * dip * 0.12 : 0) - this.sway) * k(14); this.lean += (clamp((s.turnV || 0) / 1.7, -1, 1) * clamp(s.speed / 3, 0, 1) * (s.supported ? 0.17 : 0.05) - this.lean) * k(8);
     if (s.off) { this.onFoot(dt, k); return this.input; }
     // ---- head: looks where you are going, a beat ahead of the board
-    const airy = !s.supported && s.airT > 0.12; this.look.x += (this.lookTo[0] + (this.mouse ? 0 : (airy ? -0.12 : -0.02) + dip * 0.05) - this.look.x) * k(this.mouse ? 60 : 8); this.look.y += (this.lookTo[1] - (this.mouse ? 0 : this.steer * 0.3) - this.look.y) * k(this.mouse ? 60 : 7); this.look.z += (-this.lean * 0.9 - this.sway * 0.5 - this.look.z) * k(9);
+    const airy = !s.supported && s.airT > 0.12; this.nod = (this.nod || 0) * Math.exp(-dt * 2.4); this.look.x += (this.lookTo[0] + this.nod + (this.mouse ? 0 : (airy ? -0.12 : -0.02) + dip * 0.05) - this.look.x) * k(this.mouse ? 60 : 8); this.look.y += (this.lookTo[1] - (this.mouse ? 0 : this.steer * 0.3) - this.look.y) * k(this.mouse ? 60 : 7); this.look.z += (-this.lean * 0.9 - this.sway * 0.5 - this.look.z) * k(9);
     A.set(this.lean + this.sway, s.eyeY - this.crouch - this.bob - s.dip, -0.05 - dip * 0.06 + s.fore); head.p.copy(A); if (s.autoTurn) { head.p.x += s.feet.x; head.p.z += s.feet.z; } head.q.setFromEuler(this.look);
     // ---- hands
     const b = s.grab;
@@ -93,7 +93,8 @@ export class Driver {
 // on your hands in the park: the body is moved by foot.js, this only looks around
 Driver.prototype.onFoot = function (dt, k) {
   const s = this.s, { head } = this.input, v = s.foot.v, u = s.tumble > 0 ? 1 - s.tumble / (s.tumbleFor || 1) : 0; for (const h of this.h) h.stroke = null; this.lean = this.sway = this.bob = this.crouch = 0;
-  this.look.x += (this.lookTo[0] - this.look.x) * k(this.mouse ? 60 : 18); this.look.y += (this.lookTo[1] - this.look.y) * k(this.mouse ? 60 : 18); const side = v.x * Math.cos(s.yaw) - v.z * Math.sin(s.yaw); this.look.z += (-side * 0.012 - this.look.z) * k(8);
+  { const to = s.recall?.leap ? Math.min(0, -0.42 - this.lookTo[0]) : 0; this.nod = (this.nod || 0) + (to - (this.nod || 0)) * k(9); }      // jumping onto your board, you look where you land
+  this.look.x += (this.lookTo[0] + this.nod - this.look.x) * k(this.mouse ? 60 : 18); this.look.y += (this.lookTo[1] - this.look.y) * k(this.mouse ? 60 : 18); const side = v.x * Math.cos(s.yaw) - v.z * Math.sin(s.yaw); this.look.z += (-side * 0.012 - this.look.z) * k(8);
   head.p.set(s.feet.x, s.eyeY, s.feet.z); head.q.setFromEuler(this.look); if (u) { const a = ease(u) * Math.PI * 2 * (s.lastCrash?.why === 'wall' ? 1 : -1); head.q.multiply(Q.setFromAxisAngle(X, a)).multiply(Q.setFromAxisAngle(Z, Math.sin(u * Math.PI) * 0.7 * (s.lastCrash?.side || 1))); }
 };
 const X = new Vector3(1, 0, 0), A = new Vector3(), R = new Vector3(), K0 = new Vector3(), K1 = new Vector3(), E = new Euler(), Q = new Quaternion();

@@ -2,7 +2,7 @@
 // it sticks to, and your body goes the other way. Let go while moving and you fly.
 // The same body also walks, jumps and climbs from plain key or thumb wishes.
 import { Vector3, Quaternion } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal } from './park.js?v=26'; import { at, level, stream, froth, FLOOR, SEA, bedAt } from './wave.js?v=26';
+import { sdf, handSdf, normal } from './park.js?v=27'; import { at, level, stream, froth, FLOOR, SEA, bedAt } from './wave.js?v=27';
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2 } = Math, clamp = (v, a, b) => max(a, min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const WALK = { gravity: 8.8, hand: 0.07, reach: 1.1, boost: 1.25, top: 7.8, eye: 0.8, run: 5.6, jump: 4.9, climb: 3.1 };
 const BODY = [[0, 0.16], [-0.3, 0.17]];      // head, and the belly under it: [height from the eyes, radius]
@@ -107,17 +107,17 @@ export class Foot {
       if (w.jump) { v.copy(this.wall).multiplyScalar(3.4); v.y = 4.4; this.climbing = 0; this.jumpT = 0; s.emit('leap', { power: 0.7 }); }
     } else if (sw && this.climbing > 0) { v.y = max(v.y, 2.4); v.addScaledVector(F, 0.5);
     } else if (w.swing && this.grounded) { // sweep it back along the ground: your body goes the other way
-      const along = v.dot(F), goal = pull > 0.4 ? min(WALK.top, pull * 1.75 + along * 0.35) : 0; if (goal > along) { T.copy(F).multiplyScalar(goal); v.x += (T.x - v.x) * (1 - exp(-dt * 16)); v.z += (T.z - v.z) * (1 - exp(-dt * 16)); } else { const k = exp(-dt * (sw && pull < 0.4 && !sw.some(m => m.on && m.up) ? 6 : 1.5)); v.x *= k; v.z *= k; }
-      if (!was && v.y < -2.2) s.emit('thud', { power: clamp(-v.y / 9, 0.1, 1) }); v.y = clamp((stand - gap) * 14, -3, 5); this.airT = 0; const go = sw?.find(m => m.on && !m.up && !m.leapt && m.v > 3 && m.f < -0.05);
+      const along = v.dot(F), goal = pull > 0.4 ? min(WALK.top, pull * 1.75 + along * 0.35) : 0; if (goal > along) { T.copy(F).multiplyScalar(goal); v.x += (T.x - v.x) * (1 - exp(-dt * 16)); v.z += (T.z - v.z) * (1 - exp(-dt * 16)); } else { const k = exp(-dt * (sw && pull < 0.4 && !sw.some(m => m.on && m.up) ? 6 : SEA.beach ? 0.8 - 0.45 * (s.sprint || 0) : 1.5)); v.x *= k; v.z *= k; }
+      if (!was && v.y < -2.2) s.emit('thud', { power: clamp(-v.y / 9, 0.1, 1) }); v.y = clamp((stand - gap) * 14, -3, 5); this.airT = 0; const go = SEA.beach ? null : sw?.find(m => m.on && !m.up && !m.leapt && m.v > 3 && m.f < -0.05);      // on the sand a hard swing is a faster run, not a hop
       if (w.jump || go) { v.y = go ? min(5, 2 + go.v * 0.45) : WALK.jump; if (go) go.leapt = true; this.grounded = false; this.jumpT = 0; s.emit('leap', { power: 0.6 }); }
     } else if (this.climbing > 0) {
       const up = (climb ? 1 : 0.9) * WALK.climb; T.copy(W).addScaledVector(this.wall, -W.dot(this.wall)).multiplyScalar(2.4); T.y = up; this.under = max(0, (this.under || 0) - dt); T.addScaledVector(this.wall, this.under > 0 ? 1.5 : -0.7); v.lerp(T, 1 - exp(-dt * 14));
       if (w.jump) { v.copy(this.wall).multiplyScalar(3.4).addScaledVector(W, 0.5); v.y = 4.4; this.climbing = 0; this.jumpT = 0; s.emit('leap', { power: 0.7 }); }
     } else if (this.grounded) {
-      const want = WALK.run * (w.slow ? 0.45 : 1) * (1 - 0.45 * clamp((this.wade || 0) / 0.6, 0, 1)); T.copy(W).multiplyScalar(want); T.addScaledVector(floorN, -T.dot(floorN)); const k = 1 - exp(-dt * (l > 0.1 ? 9 : 11)); v.x += (T.x - v.x) * k; v.z += (T.z - v.z) * k; if (!was && v.y < -2.2) { s.emit('thud', { power: clamp(-v.y / 9, 0.1, 1) }); this.bobV = v.y * 0.05; }
+      const want = (WALK.run + 2.2 * (s.sprint || 0)) * (w.slow ? 0.45 : 1) * (1 - 0.45 * clamp((this.wade || 0) / 0.6, 0, 1)); T.copy(W).multiplyScalar(want); T.addScaledVector(floorN, -T.dot(floorN)); const k = 1 - exp(-dt * (l > 0.1 ? 9 : 11)); v.x += (T.x - v.x) * k; v.z += (T.z - v.z) * k; if (!was && v.y < -2.2) { s.emit('thud', { power: clamp(-v.y / 9, 0.1, 1) }); this.bobV = v.y * 0.05; }
       const bounce = abs(sin(this.gait * PI)) * 0.075 * min(1, hypot(v.x, v.z) / 3); v.y = clamp((stand + bounce - gap) * 14, -3, 5); this.airT = 0;
       if (w.jump && !out) { v.y = WALK.jump; v.x *= 1.12; v.z *= 1.12; this.grounded = false; this.jumpT = 0; s.emit('leap', { power: 0.6 }); }
-    } else { this.airT += dt; v.y -= WALK.gravity * dt; const k = 1 - exp(-dt * 1.6); if (l > 0.1) { v.x += (W.x * WALK.run - v.x) * k; v.z += (W.z * WALK.run - v.z) * k; } }
+    } else { this.airT += dt; v.y -= WALK.gravity * dt; const k = 1 - exp(-dt * 1.6); if (l > 0.1) { const go = WALK.run + 2.2 * (s.sprint || 0); v.x += (W.x * go - v.x) * k; v.z += (W.z * go - v.z) * k; } }
     const hit = this.slide(M.copy(v).multiplyScalar(dt)); if (this.climbing > 0 && v.y < 0.6 && (l > 0.2 || pull > 0.6)) { this.under = 0.3; this.climbing = max(this.climbing, 0.3); } if (hit > 4 && !this.grounded) s.emit('thud', { power: clamp(hit / 9, 0.1, 1) });
     // ---- hands: one after the other, planted in the world while the body goes past
     const go = this.climbing > 0 ? abs(v.y) : hypot(v.x, v.z), stride = this.climbing > 0 ? 0.62 : 1.05 + go * 0.07; if (go > 0.35 && (this.grounded || this.climbing > 0)) this.gait += go * dt / stride; const side = Math.floor(this.gait) % 2;

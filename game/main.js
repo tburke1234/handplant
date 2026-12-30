@@ -1,26 +1,26 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=26';
-import { INK } from './geo.js?v=26';
-import { Skater, ahead } from './skater.js?v=26';
-import { Driver } from './driver.js?v=26';
-import { Avatar } from './avatar.js?v=26';
-import { Hud } from './hud.js?v=26';
-import { Post } from './post.js?v=26';
-import { SEA, WAVES, slice, level } from './wave.js?v=26';
-import { Sound } from './audio.js?v=26';
-import { Demo } from './demo.js?v=26';
-import { Intro } from './intro.js?v=26';
-import { Burn } from './burn.js?v=26';
-import { Modes, GAMES } from './modes.js?v=26';
-import { PIECES } from './build.js?v=26';
-import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=26';
-import { BLADE } from './weapons.js?v=26';
-import { Stage } from './stage.js?v=26';
-import { sdf } from './park.js?v=26';
-import { SELF } from './avatar.js?v=26';
-import { SPAWN } from './park.js?v=26';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=26';
+import { buildScene } from './scene.js?v=27';
+import { INK } from './geo.js?v=27';
+import { Skater, ahead } from './skater.js?v=27';
+import { Driver } from './driver.js?v=27';
+import { Avatar } from './avatar.js?v=27';
+import { Hud } from './hud.js?v=27';
+import { Post } from './post.js?v=27';
+import { SEA, WAVES, slice, level } from './wave.js?v=27';
+import { Sound } from './audio.js?v=27';
+import { Demo } from './demo.js?v=27';
+import { Intro } from './intro.js?v=27';
+import { Burn } from './burn.js?v=27';
+import { Modes, GAMES } from './modes.js?v=27';
+import { PIECES } from './build.js?v=27';
+import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=27';
+import { BLADE } from './weapons.js?v=27';
+import { Stage } from './stage.js?v=27';
+import { sdf } from './park.js?v=27';
+import { SELF } from './avatar.js?v=27';
+import { SPAWN } from './park.js?v=27';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=27';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -126,7 +126,7 @@ let step = 0, pushes = 0, turnT = 0;
 const SHOOT = { gun: { xr: 'Point it and hold the trigger.\nX swaps weapon', keys: 'Hold the right mouse button to shoot. The mouse wheel swaps weapon', touch: 'Hold Shoot to fire where you look' }, bow: { xr: 'Hold a trigger, pull that hand back\nand let go. X swaps weapon', keys: 'Hold the right mouse button to draw, then let go', touch: 'Hold Draw, then let go' }, sword: { xr: 'Swing it at them. The trigger\nleaps at them. X swaps weapon', keys: 'Right mouse button swings, and leaps if they are close', touch: 'Tap Swing. It leaps if they are close' } };
 const RIDE = { xr: 'Swing an arm back to push.\nYou go where you look', keys: 'Hold a mouse button and swing back to push. Look where you want to go', touch: 'Left stick: up to push, sideways to turn' }, OVER = { xr: 'A jumps. In the air, left stick back: backflip.\nLeft stick up: frontflip. All of you goes over', keys: 'Space jumps. In the air, arrow down is a backflip, arrow up a frontflip', touch: 'Jump, then swipe down on it for a backflip, up for a frontflip' }, MAKE = { xr: 'Click the left stick for riders, weapons,\nballs, jumps and more', keys: 'Press the keys on the left for jumps, riders, weapons and more', touch: 'Tap Add things for jumps, riders, weapons and more' };
 const SURF = { paddle: { xr: 'Look at the beach. When a wave comes from behind,\npull the water back hard with both hands', keys: 'Look at the beach. When a wave comes from behind, hold a mouse button and swing back to paddle', touch: 'Face the beach. When a wave comes from behind, stick up to paddle' }, straight: { xr: 'You\u2019re going with it. Look along the wave to turn.\nA jumps', keys: 'You\u2019re going with it. Look along the wave to turn, or stay straight', touch: 'You\u2019re going with it. Stick turns you along the wave' }, ride: { xr: 'Look up the wave, then down it.\nStand still and the foam gets you. A jumps', keys: 'Look up the wave to climb, then down it. Space jumps', touch: 'Stick turns you up and down the wave' }, foam: { xr: 'Crouch: the board dives under the foam', keys: 'Hold Space to dive under the foam', touch: 'Hold jump to dive under the foam' }, swim: { xr: 'Swim with your arms.\nTouch the board to get back on', keys: 'Hold a mouse button and swing back to swim, Space dives. B gets you on the board', touch: 'Stick to swim, jump dives. The board button gets you on it' } };
-const BEACH = { carry: { xr: 'Run at the wet sand and press A to skim.\nOr walk into the sea', keys: 'Hold a mouse button and swing back to run. On the wet sand press B to skim. Or walk into the sea', touch: 'Stick to run. On the wet sand tap Get on to skim. Or walk into the sea' }, skim: { xr: 'Push with your hands.\nStay where the sand is wet', keys: 'Hold a mouse button and swing back to push. Stay where the sand is wet', touch: 'Stick up to push. Stay where the sand is wet' }, wade: { xr: 'Turn to the beach.\nThe white water picks you up', keys: 'Turn to the beach. The white water picks you up', touch: 'Turn to the beach. The white water picks you up' }, stay: { xr: 'Stay there.\nThe white water picks you up', keys: 'Stay there. The white water picks you up', touch: 'Stay there. The white water picks you up' }, out: { xr: 'Paddle out with both hands.\nThen turn to the beach and wait for a wave', keys: 'Swing back to paddle out. Then look at the beach and wait for a wave', touch: 'Stick up to paddle out. Then face the beach and wait for a wave' }, deep: { xr: 'Swim with your arms.\nPress A to get on the board', keys: 'Hold a mouse button and swing back to swim. B gets you on the board', touch: 'Stick to swim. Tap Get on for the board' }, fetch: { xr: 'Squeeze to pick your board up,\nor press B to call it', keys: 'Walk to your board, or press B to call it', touch: 'Walk to your board, or tap Get on' }, along: { xr: 'Look along the wave to turn,\nor go straight in', keys: 'Look along the wave to turn, or go straight in', touch: 'Stick turns you along the wave, or go straight in' } };
+const BEACH = { carry: { xr: 'Run fast at the wet sand, then press A\nto jump on your board. Or walk into the sea', keys: 'Hold a mouse button and swing back to run. Run fast at the wet sand, then press Space to jump on your board', touch: 'Stick to run. Run fast at the wet sand, then tap Jump to jump on your board' }, leap: { xr: 'Now! Press A,\nor throw your board down', keys: 'Now! Space to jump on', touch: 'Now! Tap Jump' }, skim: { xr: 'Push with your hands.\nStay where the sand is wet', keys: 'Hold a mouse button and swing back to push. Stay where the sand is wet', touch: 'Stick up to push. Stay where the sand is wet' }, wade: { xr: 'Turn to the beach.\nThe white water picks you up', keys: 'Turn to the beach. The white water picks you up', touch: 'Turn to the beach. The white water picks you up' }, stay: { xr: 'Stay there.\nThe white water picks you up', keys: 'Stay there. The white water picks you up', touch: 'Stay there. The white water picks you up' }, out: { xr: 'Paddle out with both hands.\nThen turn to the beach and wait for a wave', keys: 'Swing back to paddle out. Then look at the beach and wait for a wave', touch: 'Stick up to paddle out. Then face the beach and wait for a wave' }, deep: { xr: 'Swim with your arms.\nPress A to get on the board', keys: 'Hold a mouse button and swing back to swim. B gets you on the board', touch: 'Stick to swim. Tap Get on for the board' }, fetch: { xr: 'Squeeze to pick your board up,\nor press B to call it', keys: 'Walk to your board, or press B to call it', touch: 'Walk to your board, or tap Get on' }, along: { xr: 'Look along the wave to turn,\nor go straight in', keys: 'Look along the wave to turn, or go straight in', touch: 'Stick turns you along the wave, or go straight in' } };
 // how loud the nearest breaking water is
 const din = { r: 0, big: 1, pan: 0, tube: 0, far: 0 }, earPan = (x, z) => { const p = skater.headW, dx = x - p.x, dz = z - p.z, a = skater.yaw + (skater.gaze || 0); return (dx * Math.cos(a) - dz * Math.sin(a)) / (Math.hypot(dx, dz) + 3) * 0.8; };
 const roar = dt => { const p = skater.off ? skater.headW : skater.pos, T = modes.tsu; let r = 0, big = din.big, pan = 0; for (const w of WAVES) { if (w.b < 0.5) continue; const k = slice(w, p.x), d = Math.hypot(p.z - w.z, Math.max(0, k.s + 2)), v = (1 - w.spent * 0.8) * Math.exp(-d / (7 + 7 * w.big)); if (v > r) { r = v; big = w.big; pan = earPan(Math.abs(k.s) > 60 ? p.x : p.x - w.m * Math.max(2, k.s + 6), w.z); } } din.r = r; din.big = damp(din.big, big, 3, dt); din.pan = damp(din.pan, pan, 5, dt); din.tube = damp(din.tube, modes.tube > 0 && !(modes.tubeOut > 0) ? 1 : 0, 5, dt); din.far = T?.w ? clamp(1 - T.to / 150, 0, 1) ** 2 : damp(din.far, 0, 1, dt); return din; };
@@ -146,7 +146,7 @@ function say(big, small = '', tone) { hud.say(big, small, tone); if (mode !== 'x
 function handle(events) {
   for (const e of events) {
     if (sound && mode !== 'menu') sound.event(e); if (e.type === 'churn') quake(Math.min(1, 0.4 + 0.25 * e.big), e.big * 1.6);
-    if (mode === 'xr') { if (e.hand) buzz(e.hand.side, e.type === 'duck' ? 1 : 0.2 + (e.power || 0.5) * 0.6, e.type === 'slap' || e.type === 'tap' ? 30 : 80); else if (/land|pop|bail|grind$/.test(e.type)) for (const s of [-1, 1]) buzz(s, 0.5 * (e.power || 1), 60); }
+    if (mode === 'xr') { if (e.hand) buzz(e.hand.side, e.type === 'duck' ? 1 : 0.2 + (e.power || 0.5) * 0.6, e.type === 'slap' || e.type === 'tap' ? 30 : 80); else if (e.deck || /land|pop|bail|grind$/.test(e.type)) for (const s of [-1, 1]) buzz(s, 0.5 * (e.power || 1), 60); }
     if (mode === 'menu') continue;
     if (e.type === 'land' || e.type === 'pop') kick = Math.max(kick, (e.power || 0.5) * (e.type === 'land' ? 1 : 0.4));
     const busy = hush > 0 || modes.game === 'tag' || modes.game === 'blast';

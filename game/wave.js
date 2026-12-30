@@ -98,7 +98,7 @@ export function reframe(f, s) { const d = f - SEA.flow; if (!d) return; SEA.flow
 // thin water over sand, or none: the board skims on it. A film of water hardly holds it back, dry sand does
 function skim(s, film, dt) {
   const v = s.vel; v.z += SEA.flow; s.caught = max(0, (s.caught || 0) - dt * 3); s.inward = max(0, (s.inward || 0) - dt * 2); s.wave = null; SEA.dive = 0; const sp = v.length(), wet = film > 0.006, damp = SEA.soak > bedAt(s.pos.x, s.pos.z) - 0.02;
-  s.slow((wet ? 0.3 + 0.011 * sp * sp + 4 * max(0, film - 0.1) : damp ? 1 : 5) * dt); if (wet) v.z += clamp(SEA.washV * 6, -1.1, 1.1) * dt; s.tide.set(0, 0, -SEA.flow);
+  s.slow((wet ? 0.3 + 0.011 * sp * sp + 0.7 * max(0, 1 - sp / 2.8) + 4 * max(0, film - 0.1) : damp ? 1 : 5) * dt); if (wet) v.z += clamp(SEA.washV * 6, -1.1, 1.1) * dt; s.tide.set(0, 0, -SEA.flow);
 }
 export const SHALLOW = 0.17;
 export function ride(s, dt) {
