@@ -1,7 +1,7 @@
 // What the obstacle course looks like. course.js holds the same shapes as solid things.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, tint, box, rod, ball } from './geo.js?v=24';
-import { BLOCKS, DISCS, STICKS, RAILS2, POINTS, FINISH, BAR, BALLS, ballAt, barAt } from './course.js?v=24';
+import { INK, merge, tint, box, rod, ball } from './geo.js?v=25';
+import { BLOCKS, DISCS, STICKS, RAILS2, POINTS, FINISH, BAR, BALLS, ballAt, barAt } from './course.js?v=25';
 const V = THREE.Vector3, C = new V(), UP = new V(0, 1, 0), { min, max, abs, sin, cos, PI, hypot } = Math, DISPLAY = '"Shrikhand", "Cooper Black", serif';
 const glow = (c, k, o = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), fog: false, ...o });
 // a flat plate with rounded corners and a soft edge, standing on y = 0 and h high

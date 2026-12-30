@@ -1,11 +1,11 @@
 // The rider: a head, a body and two long arms. No legs, because the hands do the
 // standing. Posed every frame from the real head and hands.
 import * as THREE from '../vendor/three.module.min.js';
-import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=24';
-import { bytes } from './scene.js?v=24';
-import { TUNE } from './skater.js?v=24';
-import { foamie } from './shore.js?v=24';
-import { drawLogo, LAST } from './logo.js?v=24';
+import { merge, tint, box, rod, ball, words, INK } from './geo.js?v=25';
+import { bytes } from './scene.js?v=25';
+import { TUNE } from './skater.js?v=25';
+import { foamie } from './shore.js?v=25';
+import { drawLogo, LAST } from './logo.js?v=25';
 const V = THREE.Vector3, HIDDEN_FROM_SELF = 5, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const YOU = { fur: '#37406b', face: '#e2b48c', helmet: '#f0553a', vest: '#f5b02e' };
 
@@ -18,17 +18,17 @@ const PAINT = {
   hand: 'float t=ink(-(o.z+(o.x<-.058&&o.z<.03?.012:.064))); c=mix(FACE*.92,FURC*1.2,t); c=mix(c,CORAL,ink(.064-o.z)); c=mix(c,CREAM,ink(abs(o.z-.064)-.004));',
 };
 export const SELF = { uOwn: { value: 0 } }; let light = { uSun: { value: 1 }, uAmb: { value: 1 }, uOwn: SELF.uOwn }, hue = YOU;      // whoever is being built: each rider has its own light and colours
-function lit(mat, rim = 0, part = '', flip = 1) { // dims the rider in shade; vertex alpha carries soft corner shadows
+function lit(mat, rim = 0, part = '', flip = 1, keep = 1) { // dims the rider in shade; vertex alpha carries soft corner shadows
   const U = { ...light }; if (part) for (const [k, n] of [['fur', 'FURC'], ['face', 'FACE'], ['helmet', 'CORAL'], ['vest', 'MUST']]) U[n] = { value: new THREE.Color(hue[k]) };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U); let f = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSun,uAmb,uOwn;' + (part ? `varying vec3 vO; ${HUES} float el(vec3 p,vec3 c,vec3 r){ return (length((p-c)/r)-1.)*min(r.x,min(r.y,r.z)); } float ink(float d){ float w=fwidth(d)*.75+.0002; return 1.-smoothstep(-w,w,d); }` : ''));
     if (part) { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvO=position*vec3(${flip.toFixed(1)},1.,1.);`); f = f.replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 o=vO, c=diffuseColor.rgb; ${PAINT[part]} diffuseColor.rgb=c; }`); }
-    if (part !== 'hand') f = f.replace('#include <clipping_planes_fragment>', 'if(uOwn>0.&&1./gl_FragCoord.w<uOwn*(.97+.06*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))) discard;');      // your own shoulder never blocks your view
+    if (part !== 'hand') f = f.replace('#include <clipping_planes_fragment>', `if(uOwn>0.&&1./gl_FragCoord.w<uOwn*${keep.toFixed(2)}*(.97+.06*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))) discard;`);      // your own shoulder never blocks your view
     f = f.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=uSun;'));
     f = f.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nfloat ao=diffuseColor.a; iblIrradiance*=ao*uAmb; radiance*=ao*uAmb;' + (rim ? `\nreflectedLight.indirectDiffuse+=(diffuseColor.rgb*.8+.03)*vec3(1.5,1.05,.95)*pow(1.-saturate(dot(geometryNormal,geometryViewDir)),2.6)*uAmb*ao*${rim.toFixed(2)};` : ''));
     s.fragmentShader = f;
   };
-  mat.customProgramCacheKey = () => 'rider' + rim + part + flip;
+  mat.customProgramCacheKey = () => 'rider' + rim + part + flip + keep;
   return mat;
 }
 function unpack(buf) {
@@ -58,7 +58,7 @@ export function makeBoard() {
   let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const grip = words(256, 896, (g, w, h) => { g.fillStyle = '#23262e'; g.fillRect(0, 0, w, h); for (let i = 0; i < 26000; i++) { const v = rnd(); g.fillStyle = v < 0.62 ? 'rgba(8,9,12,.55)' : `rgba(150,158,175,${0.1 + v * 0.22})`; g.fillRect(rnd() * w, rnd() * h, 1.3, 1.3); } g.fillStyle = '#f5b02e'; g.fillRect(0, h / 2 - 9, w, 18); for (const s of [-1, 1]) for (const a of [-1, 1]) for (const b of [-1, 1]) { g.fillStyle = '#c9ced8'; g.beginPath(); g.arc(w / 2 + a * 26, h / 2 + s * 205 + b * 26, 5, 0, 7); g.fill(); } });
   const under = words(256, 896, (g, w, h) => { const bands = ['#1f5660', '#f0553a', '#f5b02e', '#fff1dc', '#4fb8b8']; g.fillStyle = '#f0553a'; g.fillRect(0, 0, w, h); bands.forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(w / 2, h * 0.7, 330 - i * 62, 0, 7); g.fill(); }); g.save(); g.translate(w / 2, h * 0.27); g.rotate(-Math.PI / 2); g.font = '92px Shrikhand, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff1dc'; g.fillText('Handplant', -14, 4); g.restore(); });
-  const G = new THREE.Group(), deck = G.deck = new THREE.Group(), std = o => lit(new THREE.MeshStandardMaterial(o)), put = (g, mat, to = deck) => { const o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; to.add(o); return o; }; G.add(deck);
+  const G = new THREE.Group(), deck = G.deck = new THREE.Group(), std = o => lit(new THREE.MeshStandardMaterial(o), 0, '', 1, 0.35),      /* the board stays whole, however near */ put = (g, mat, to = deck) => { const o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; to.add(o); return o; }; G.add(deck);
   put(smoothN(geo(top, uvT)), std({ map: grip.t, roughness: 0.93 })); put(smoothN(geo(bot, uvB)), std({ map: under.t, roughness: 0.32 })); put(geo(rim, uvR), std({ color: '#d99a5b', roughness: 0.5 }));
   const metal = [], wheels = []; for (const z of [-0.245, 0.245]) { const s = Math.sign(z), y = 0.04; metal.push(box(0.062, 0.008, 0.095, 0, H - 0.024, z), box(0.04, 0.03, 0.05, 0, H - 0.042, z), rod(new V(0, H - 0.05, z + s * 0.012), new V(0, y, z - s * 0.012), 0.017, null, 14), rod(new V(-0.082, y, z), new V(0.082, y, z), 0.0145, null, 14), rod(new V(-0.132, y, z), new V(0.132, y, z), 0.005, null, 8));
     for (const x of [-0.108, 0.108]) { const pr = [[0.012, -0.021], [0.03, -0.021], [0.037, -0.0165], [0.04, -0.009], [0.04, 0.009], [0.037, 0.0165], [0.03, 0.021], [0.012, 0.021]].map(p => new THREE.Vector2(...p)); wheels.push(tint(new THREE.LatheGeometry(pr, 28).rotateZ(Math.PI / 2).translate(x, y, z), INK.cream), rod(new V(x - 0.0215, y, z), new V(x + 0.0215, y, z), 0.0175, INK.coral, 18)); } }

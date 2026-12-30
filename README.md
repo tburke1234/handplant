@@ -17,7 +17,7 @@ and climb with your hands.
 | Battle | Pistols, bows and swords. Knock the others off their boards, first to 7 wins |
 | Snowboard | Race three others down a mountain. First to the bottom wins. Backflips and frontflips turn all of you over, not just the board |
 | Surf | Waves roll in, stand up, break and crash. Some are small, some are five metres tall, and big ones score more. Catch one and go with it straight to the beach, or turn along it and ride the wall until it shuts down, then swim or paddle out to the next. Turns, airs, rubber ducks and barrels score. Now and then the sea pulls back, rocks and an old shipwreck come out of the water, and a tsunami twice as tall rolls in for five times the points |
-| Boogie board | You start on the sand with the board under your arm. Run at the wet sand and drop it to skim, or wade out, turn to the beach and let the white water take you in. Paddle further out to catch a green wave |
+| Boogie board | You start on the sand with the board under your arm. Run at the wet sand, drop it and skim standing up. Or wade out, turn to the beach, and lie on it while the white water takes you in. The waves here are their own kind: little, close together, and they crash near the sand. Paddle further out to catch one before it breaks |
 | Sandbox | Do anything, on the mountain or in the park: jumps, rails, speed pads, trampolines, riders, weapons, beach balls, moon gravity, super speed |
 | Points race | Gates, tricks and places all score. Highest points wins |
 

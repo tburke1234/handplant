@@ -1,6 +1,6 @@
 // Every sound is made here as it is needed, except the duck: that is a real one (see README for who recorded it).
-import { Music } from './music.js?v=24';
-const real = fetch(new URL('../assets/quack.mp3?v=24', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null), QUACKS = [0, 1, 2, 3].map(i => [i * 0.75 + 0.07, 0.62]);      // where each of its four quacks starts, and how long to play
+import { Music } from './music.js?v=25';
+const real = fetch(new URL('../assets/quack.mp3?v=25', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null), QUACKS = [0, 1, 2, 3].map(i => [i * 0.75 + 0.07, 0.62]);      // where each of its four quacks starts, and how long to play
 export class Sound {
   constructor(ctx, dest = ctx.destination) {
     this.c = ctx; this.out = ctx.createGain(); this.out.gain.value = 0.9; const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; this.sea = ctx.createBiquadFilter(); this.sea.type = 'lowpass'; this.sea.frequency.value = 20000; this.out.connect(this.sea).connect(comp).connect(dest);

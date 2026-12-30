@@ -1,8 +1,8 @@
 // A pretend head and pair of hands for anyone without a headset, and for the demo
 // rider. Keys and taps become wishes; this moves the arms so it all looks alive.
 import { Vector3, Quaternion, Euler } from '../vendor/three.module.min.js';
-import { TUNE } from './skater.js?v=24';
-import { flipFor } from './tricks.js?v=24';
+import { TUNE } from './skater.js?v=25';
+import { flipFor } from './tricks.js?v=25';
 
 const HEAD = 1.5, UP = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
@@ -47,7 +47,7 @@ export class Driver {
   push(i = this.next) { const h = this.h[i]; if (h.stroke || !this.s.grounded) return false; h.stroke = { t: 0, id: ++this.ids }; h.from.copy(h.pos); this.next = 1 - i; return true; }
 
   rest(i, out) { // left hand leads, right hand trails, like a pair of feet
-    const w = this.s.autoTurn ? this.s.weight : 0, side = i ? 1 : -1; let f = side * -0.19; if (w < 0) f = mix(f, i ? -0.37 : -0.1, -w); if (w > 0) f = mix(f, i ? 0.08 : 0.37, w);
+    const w = this.s.autoTurn ? this.s.weight : 0, side = i ? 1 : -1, st = this.s.st; if (this.s.sea) return this.s.deckRoom((i ? st.rear : st.front) + w * 0.12, side * st.wide, out); let f = side * -0.19; if (w < 0) f = mix(f, i ? -0.37 : -0.1, -w); if (w > 0) f = mix(f, i ? 0.08 : 0.37, w);
     return this.s.deckRoom(f, side * 0.028, out);
   }
   update(dt) {
@@ -62,7 +62,7 @@ export class Driver {
     if (s.off) { this.onFoot(dt, k); return this.input; }
     // ---- head: looks where you are going, a beat ahead of the board
     const airy = !s.supported && s.airT > 0.12; this.look.x += (this.lookTo[0] + (this.mouse ? 0 : (airy ? -0.12 : -0.02) + dip * 0.05) - this.look.x) * k(this.mouse ? 60 : 8); this.look.y += (this.lookTo[1] - (this.mouse ? 0 : this.steer * 0.3) - this.look.y) * k(this.mouse ? 60 : 7); this.look.z += (-this.lean * 0.9 - this.sway * 0.5 - this.look.z) * k(9);
-    A.set(this.lean + this.sway, s.eyeY - this.crouch - this.bob - s.dip, -0.05 - dip * 0.06 + (s.back || 0)); head.p.copy(A); if (s.autoTurn) { head.p.x += s.feet.x; head.p.z += s.feet.z; } head.q.setFromEuler(this.look);
+    A.set(this.lean + this.sway, s.eyeY - this.crouch - this.bob - s.dip, -0.05 - dip * 0.06 + s.fore); head.p.copy(A); if (s.autoTurn) { head.p.x += s.feet.x; head.p.z += s.feet.z; } head.q.setFromEuler(this.look);
     // ---- hands
     const b = s.grab;
     this.h.forEach((h, i) => {
@@ -72,14 +72,14 @@ export class Driver {
         st.t += dt; let a = 0; while (a < STROKE.length - 1 && STROKE[a + 1][0] <= st.t) a++;
         if (a === STROKE.length - 1 || !s.supported) h.stroke = null;
         else {
-          const at = (q, out) => q[1] == null ? out.copy(a === 0 && q === STROKE[0] ? h.from : R) : (s.deckRoom(q[1], h.side * q[2], out), out.y = s.eyeY - TUNE.eye + q[3], out), p = STROKE[a], q = STROKE[a + 1], u = (st.t - p[0]) / (q[0] - p[0]);
+          const at = (q, out) => q[1] == null ? out.copy(a === 0 && q === STROKE[0] ? h.from : R) : (s.deckRoom(q[1], h.side * q[2], out), out.y = s.floorY + q[3], out), p = STROKE[a], q = STROKE[a + 1], u = (st.t - p[0]) / (q[0] - p[0]);
           at(p, K0); at(q, K1); K0.lerp(K1, a === 2 ? u : ease(u)); h.pos.copy(K0); if (a === 1 || a === 2) o.push = st.id; yaw = -h.side * 0.12; pitch = a > 2 ? -0.7 : 0; h.live = true;
         }
       }
       if (!h.stroke) {
         if (s.bail > 0.2) to('bail'); else if (s.flip && s.flip.u < 0.74) to(i ? 'flipR' : 'flipL'); else if (b && b.def[1] !== 2 && b.def[1] !== i) to('free');
         else if (!s.supported && !s.plant && !b && !s.body && this.letGo && !(this.letGo === 'One-hander' && !i)) to(this.letGo, this.letGo === 'Airwalk' ? -h.side : 1);
-        else if (low) { s.deckRoom(m.f, h.side * 0.32, R); R.y = s.eyeY - TUNE.eye + (m.up ? 0.2 : 0.035); rate = 60; yaw = -h.side * 0.12; o.push = m.up ? 0 : m.id; o.pull = m.up ? 0 : m.v; }
+        else if (low) { s.deckRoom(m.f, h.side * 0.32, R); R.y = s.floorY + (m.up ? 0.2 : 0.035); rate = 60; yaw = -h.side * 0.12; o.push = m.up ? 0 : m.id; o.pull = m.up ? 0 : m.v; }
         if (i && this.point && !s.plant) { // arm out, pointing where it is about to shoot
           s.toRoomDir(this.point, A); pitch = Math.asin(clamp(A.y, -1, 1)); yaw = Math.atan2(-A.x, -A.z); R.copy(head.p); R.y -= 0.24; R.addScaledVector(A, 0.5); R.x += Math.cos(yaw) * 0.2; R.z -= Math.sin(yaw) * 0.2; rate = 26; flat = 0; const c = this.blade; if (c) { R.addScaledVector(A, -0.12); if (c.swing != null) { const u = ease(c.swing / 0.26), k = c.way * (0.34 - 0.68 * u); R.x += Math.cos(yaw) * (k - 0.12); R.z -= Math.sin(yaw) * (k - 0.12); R.y += 0.2 - 0.3 * u; R.addScaledVector(A, 0.2 * Math.sin(u * Math.PI)); rate = 60; } } }
         if (h.live) { h.live = false; } h.pos.lerp(R, k(rate));

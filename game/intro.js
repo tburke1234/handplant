@@ -1,6 +1,6 @@
 // The logo: a skateboard flips over and turns out to be a duck. It plays once on the way into the game, on a screen and in the headset.
 import * as THREE from '../vendor/three.module.min.js';
-import { drawLogo, LAST } from './logo.js?v=24';
+import { drawLogo, LAST } from './logo.js?v=25';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), { exp, sin, min, PI } = Math, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // it springs in, turns over in one second, then stays for three and bops
 export const WAIT = 0.35, FLIP = 1, LAND = WAIT + FLIP, END = LAND + 3, OUT = 0.45, NOTES = [WAIT, WAIT + FLIP / 2, LAND], QUACKS = [LAND + 0.7, LAND + 1.9], BOP = 0.6;

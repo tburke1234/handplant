@@ -1,26 +1,26 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=24';
-import { INK } from './geo.js?v=24';
-import { Skater, ahead } from './skater.js?v=24';
-import { Driver } from './driver.js?v=24';
-import { Avatar } from './avatar.js?v=24';
-import { Hud } from './hud.js?v=24';
-import { Post } from './post.js?v=24';
-import { SEA, WAVES, slice, level } from './wave.js?v=24';
-import { Sound } from './audio.js?v=24';
-import { Demo } from './demo.js?v=24';
-import { Intro } from './intro.js?v=24';
-import { Burn } from './burn.js?v=24';
-import { Modes, GAMES } from './modes.js?v=24';
-import { PIECES } from './build.js?v=24';
-import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=24';
-import { BLADE } from './weapons.js?v=24';
-import { Stage } from './stage.js?v=24';
-import { sdf } from './park.js?v=24';
-import { SELF } from './avatar.js?v=24';
-import { SPAWN } from './park.js?v=24';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=24';
+import { buildScene } from './scene.js?v=25';
+import { INK } from './geo.js?v=25';
+import { Skater, ahead } from './skater.js?v=25';
+import { Driver } from './driver.js?v=25';
+import { Avatar } from './avatar.js?v=25';
+import { Hud } from './hud.js?v=25';
+import { Post } from './post.js?v=25';
+import { SEA, WAVES, slice, level } from './wave.js?v=25';
+import { Sound } from './audio.js?v=25';
+import { Demo } from './demo.js?v=25';
+import { Intro } from './intro.js?v=25';
+import { Burn } from './burn.js?v=25';
+import { Modes, GAMES } from './modes.js?v=25';
+import { PIECES } from './build.js?v=25';
+import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=25';
+import { BLADE } from './weapons.js?v=25';
+import { Stage } from './stage.js?v=25';
+import { sdf } from './park.js?v=25';
+import { SELF } from './avatar.js?v=25';
+import { SPAWN } from './park.js?v=25';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=25';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -305,10 +305,12 @@ function setMode(m) {
 }
 // ---------------------------------------------------------------- cameras
 let camFresh = true, kick = 0;
+// your own shoulders are left out this near to your eyes. Lying on a board they are close by
+const nearest = () => skater.boogie && !skater.off && !skater.standing ? 0.13 : 0.2;
 // your own eyes, wherever you are
 function eyeCam(dt) {
   if (!driver.mouse) { drag.yaw *= drag.id == null || skater.off ? Math.exp(-dt * 4) : 1; driver.lookTo = [driver.pitch, drag.yaw]; }
-  SELF.uOwn.value = damp(SELF.uOwn.value, skater.slide ? 0.4 : 0.2, 14, dt); const h = driver.input.head, tall = innerWidth < innerHeight, v = Math.min(skater.off ? 0 : skater.speed, 11); kick *= Math.exp(-dt * 7); eye.position.copy(h.p); eye.position.y -= kick * 0.045; eye.quaternion.slerp(Q1.copy(h.q), camFresh || driver.mouse ? 1 : 1 - Math.exp(-dt * 30)); if (kick > 0.01) eye.rotateZ(Math.sin(clock * 55) * kick * 0.012);
+  SELF.uOwn.value = damp(SELF.uOwn.value, skater.slide ? 0.4 : nearest(), 14, dt); const h = driver.input.head, tall = innerWidth < innerHeight, v = Math.min(skater.off ? 0 : skater.speed, 11); kick *= Math.exp(-dt * 7); eye.position.copy(h.p); eye.position.y -= kick * 0.045; eye.quaternion.slerp(Q1.copy(h.q), camFresh || driver.mouse ? 1 : 1 - Math.exp(-dt * 30)); if (kick > 0.01) eye.rotateZ(Math.sin(clock * 55) * kick * 0.012);
   const f = (tall ? 90 : 80) + v * 0.7; eye.fov = camFresh ? f : damp(eye.fov, f, 4, dt); eye.updateProjectionMatrix(); camFresh = false;
 }
 function demoCam(dt) {
@@ -330,7 +332,7 @@ export function tick(dt, frame) {
   clock += dt;
   if (mode === 'menu') demo.update(dt); else if (mode === 'play') { readKeys(dt); skater.update(dt, driver.update(dt)); } else { const input = readHeadset(frame, dt); if (input) skater.update(dt, input); }
   if (mode === 'play') screenArm(dt); if (modes.on && mode !== 'menu') { modes.update(dt); for (const o of modes.out.splice(0)) heard(o); } hush -= dt; const events = skater.events.splice(0); handle(events); if (mode !== 'menu') learn(events, dt); if (skater.best > best) { best = skater.best; store.set('best', best); }
-  avatar.update(skater, dt, park.follow(skater.pos, dt)); burn.snow = modes.snowy || modes.sea; burn.wet = modes.sea; for (const e of events) burn.event(e, skater); burn.update(skater, dt); if (mode === 'xr') { eye.position.copy(xr.head.p); eye.quaternion.copy(xr.head.q); } hud.board(skater, best, found.size, dt); hud.setTip(mode === 'xr' && xr.list == null ? lesson() : ''); hud.tick(dt);
+  avatar.update(skater, dt, park.follow(skater.pos, dt)); burn.snow = modes.snowy || modes.sea; burn.wet = modes.sea; for (const e of events) burn.event(e, skater); burn.update(skater, dt); if (mode === 'xr') { SELF.uOwn.value = damp(SELF.uOwn.value, nearest(), 6, dt); eye.position.copy(xr.head.p); eye.quaternion.copy(xr.head.q); } hud.board(skater, best, found.size, dt); hud.setTip(mode === 'xr' && xr.list == null ? lesson() : ''); hud.tick(dt);
   skater.ducks.forEach((k, i) => { const m = ducks[i]; m.position.copy(k.pos); if (!k.hit) m.position.y += Math.sin(clock * 2 + i) * 0.035; else { m.rotation.x += dt * k.vel.length() * 1.5; m.rotation.y += dt * 2; } if (m.visible) park.herd.live(m, dt, eye, k.hit, !k.hit); });
   rig.position.copy(skater.rig); rig.rotation.set(0, skater.yaw, 0); if (skater.whirl(Q1, tmp3)) { rig.quaternion.premultiply(Q1); rig.position.sub(tmp3).applyQuaternion(Q1).add(tmp3); } rig.updateMatrixWorld(true); stage.update(modes, dt, eye, park.probe, mode === 'xr' ? xr.arm : null); stage.board(modes, mode === 'xr' && xr.list == null); xr.building ? stage.picker(mode === 'xr' && xr.list != null, xr.list, 'Do anything', thingRows(), 'pick') : stage.picker(mode === 'xr' && xr.list != null, xr.list);
   if (mode === 'xr') {
