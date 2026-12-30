@@ -1,6 +1,6 @@
 // Where can a board roll? A one metre map of the park, and the quickest way across it.
 // The other riders use it, so they never get stuck behind a wall.
-import { sdf, poolD, AREA } from './park.js?v=22';
+import { sdf, poolD, AREA } from './park.js?v=23';
 const W = AREA.x1 - AREA.x0, H = AREA.z1 - AREA.z0, N = W * H, { floor, max, min, hypot } = Math;
 let free = null;
 const at = (x, z) => { const i = floor(x - AREA.x0), j = floor(z - AREA.z0); return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i; };

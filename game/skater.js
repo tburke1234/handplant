@@ -3,11 +3,11 @@
 // It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
 // so a headset, a phone and the demo rider all ride the same board.
 import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=22';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=23';
 // Which way you are looking, level, whatever your head is doing: chin down or up it still knows ahead from behind
 export const ahead = (q, out) => { AH.set(0, 0, -1).applyQuaternion(q); AU.set(0, 1, 0).applyQuaternion(q); out.set(AH.x - AH.y * AU.x, 0, AH.z - AH.y * AU.z); return out.lengthSq() > 1e-4 ? out.normalize() : out.set(0, 0, -1); }; const AH = new Vector3(), AU = new Vector3();
-import { Loose } from './loose.js?v=22'; import { Foot, WALK } from './foot.js?v=22';
-import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=22';
+import { Loose } from './loose.js?v=23'; import { Foot, WALK } from './foot.js?v=23';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=23';
 
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };

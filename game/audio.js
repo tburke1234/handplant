@@ -1,6 +1,6 @@
 // Every sound is made here as it is needed, except the duck: that is a real one (see README for who recorded it).
-import { Music } from './music.js?v=22';
-const real = fetch(new URL('../assets/quack.mp3?v=22', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null), QUACKS = [0, 1, 2, 3].map(i => [i * 0.75 + 0.07, 0.62]);      // where each of its four quacks starts, and how long to play
+import { Music } from './music.js?v=23';
+const real = fetch(new URL('../assets/quack.mp3', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null), QUACKS = [0, 1, 2, 3].map(i => [i * 0.75 + 0.07, 0.62]);      // where each of its four quacks starts, and how long to play
 export class Sound {
   constructor(ctx, dest = ctx.destination) {
     this.c = ctx; this.out = ctx.createGain(); this.out.gain.value = 0.9; const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; this.sea = ctx.createBiquadFilter(); this.sea.type = 'lowpass'; this.sea.frequency.value = 20000; this.out.connect(this.sea).connect(comp).connect(dest);
@@ -10,7 +10,7 @@ export class Sound {
     // the sea has a voice of its own: a deep part, a hissing part, the side it comes from, and an echo for inside the barrel
     this.side = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(); this.side.connect(this.out); this.deep = loop('lowpass', 200, 0.7); this.fizz = loop('bandpass', 900, 0.5); for (const l of [this.deep, this.fizz]) { l.g.disconnect(); l.g.connect(this.side); }
     this.hall = ctx.createGain(); this.hall.gain.value = 0; const wait = ctx.createDelay(0.5), back = ctx.createGain(), dull = ctx.createBiquadFilter(); wait.delayTime.value = 0.083; back.gain.value = 0.52; dull.type = 'lowpass'; dull.frequency.value = 1300; this.out.connect(this.hall).connect(wait).connect(dull).connect(this.sea); dull.connect(back).connect(wait);
-    this.music = ctx.createGain(); this.music.gain.value = 0.3; this.music.connect(this.out); this.note = 0; this.tune = new Music(this); real.then(b => b && ctx.decodeAudioData(b.slice(0), d => { this.duck = d; }, () => {}));
+    this.music = ctx.createGain(); this.music.gain.value = 0.62; this.music.connect(this.out); this.note = 0; this.tune = new Music(this); real.then(b => b && ctx.decodeAudioData(b.slice(0), d => { this.duck = d; }, () => {}));
   }
   env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   hiss(t, type, f, q, vol, d, to, a = 0.002) { const b = this.c.createBufferSource(), fl = this.c.createBiquadFilter(), g = this.c.createGain(); b.buffer = this.noise; b.loop = true; fl.type = type; fl.frequency.setValueAtTime(f, t); if (to) fl.frequency.exponentialRampToValueAtTime(to, t + d); fl.Q.value = q; this.env(g, t, a, vol, d); b.connect(fl).connect(g).connect(this.out); b.start(t, (t * 0.37) % 1.5); b.stop(t + a + d + 0.05); }

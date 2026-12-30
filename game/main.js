@@ -1,26 +1,26 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=22';
-import { INK } from './geo.js?v=22';
-import { Skater, ahead } from './skater.js?v=22';
-import { Driver } from './driver.js?v=22';
-import { Avatar } from './avatar.js?v=22';
-import { Hud } from './hud.js?v=22';
-import { Post } from './post.js?v=22';
-import { SEA, WAVES, slice, level } from './wave.js?v=22';
-import { Sound } from './audio.js?v=22';
-import { Demo } from './demo.js?v=22';
-import { Intro } from './intro.js?v=22';
-import { Burn } from './burn.js?v=22';
-import { Modes, GAMES } from './modes.js?v=22';
-import { PIECES } from './build.js?v=22';
-import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=22';
-import { BLADE } from './weapons.js?v=22';
-import { Stage } from './stage.js?v=22';
-import { sdf } from './park.js?v=22';
-import { SELF } from './avatar.js?v=22';
-import { SPAWN } from './park.js?v=22';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=22';
+import { buildScene } from './scene.js?v=23';
+import { INK } from './geo.js?v=23';
+import { Skater, ahead } from './skater.js?v=23';
+import { Driver } from './driver.js?v=23';
+import { Avatar } from './avatar.js?v=23';
+import { Hud } from './hud.js?v=23';
+import { Post } from './post.js?v=23';
+import { SEA, WAVES, slice, level } from './wave.js?v=23';
+import { Sound } from './audio.js?v=23';
+import { Demo } from './demo.js?v=23';
+import { Intro } from './intro.js?v=23';
+import { Burn } from './burn.js?v=23';
+import { Modes, GAMES } from './modes.js?v=23';
+import { PIECES } from './build.js?v=23';
+import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=23';
+import { BLADE } from './weapons.js?v=23';
+import { Stage } from './stage.js?v=23';
+import { sdf } from './park.js?v=23';
+import { SELF } from './avatar.js?v=23';
+import { SPAWN } from './park.js?v=23';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=23';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -96,8 +96,19 @@ function heard(o) {
 }
 
 let hush = 0; const UP = new THREE.Vector3(0, 1, 0), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), look2 = new THREE.Vector3(), tmp = new THREE.Vector3(), look = new THREE.Vector3(), headFwd = new THREE.Vector3();
-let mode = 'menu', best = +store.get('best') || 0, sound = null, muted = store.get('mute') === '1', startT = 0;
-const wake = () => { if (!sound) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { sound = new Sound(new C()); sound.out.gain.value = muted ? 0 : 0.9; } catch { return; } } sound.c.resume?.().catch(() => {}); };
+let mode = 'menu', best = +store.get('best') || 0, sound = null, muted = false, startT = 0;
+// Sound. An iPhone or iPad with its silent switch on plays a game only if the page says it is something to listen to. After a call, a lock or a
+// screen recording the sound can be dead until the next touch, so every touch wakes it. alive: when it last made progress
+let alive = 0, lastBeat = -1, retry = 0, hum = null; const OLD_APPLE = !navigator.audioSession && (/iP(hone|ad|od)/.test(navigator.userAgent) || /Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+const wake = () => {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* not every browser lets us */ }
+  if (OLD_APPLE) { if (!hum) { const n = 4000, b = new DataView(new ArrayBuffer(44 + n)), S = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))); S(0, 'RIFF'); b.setUint32(4, 36 + n, true); S(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); S(36, 'data'); b.setUint32(40, n, true); for (let i = 0; i < n; i++) b.setUint8(44 + i, 128); hum = document.createElement('audio'); hum.loop = true; hum.setAttribute('playsinline', ''); hum.src = URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' })); } hum.play()?.catch?.(() => {}); }
+  if (sound && (sound.c.state === 'closed' || mode !== 'menu' && performance.now() - alive > 1500 && (sound.c.state !== 'running' || sound.c.currentTime === lastBeat))) { try { sound.c.close()?.catch?.(() => {}); } catch { /* it was gone already */ } sound = null; }
+  if (!sound) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { sound = new Sound(new C()); sound.out.gain.value = muted ? 0 : 0.9; alive = performance.now(); if (intro?.sound) intro.sound = sound; } catch (e) { console.warn('no sound', e); return; } }
+  if (sound.c.state !== 'running') sound.c.resume?.()?.catch?.(() => {});
+};
+for (const k of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(k, () => { if (mode !== 'menu') wake(); }, { capture: true, passive: true });
+const listen = () => { if (!sound) return; const c = sound.c, now = performance.now(); if (mode === 'menu' || c.state === 'running' && c.currentTime !== lastBeat) alive = now; lastBeat = c.currentTime; if (mode !== 'menu' && c.state !== 'running' && now > retry) { retry = now + 700; c.resume?.()?.catch?.(() => {}); } };
 
 // ---------------------------------------------------------------- the trick book
 const found = new Set((store.get('found') || '').split('|').filter(n => BOOK.some(g => g[1].includes(n))));
@@ -280,14 +291,14 @@ const jump = $('jump'); jump.addEventListener('pointerdown', e => { e.preventDef
 jump.addEventListener('pointermove', e => { if (e.pointerId !== pad.id) return; const x = e.clientX - pad.x, y = pad.y - e.clientY; if (Math.hypot(x, y) > 26) { const l = Math.hypot(x, y); driver.aim = [x / l, y / l]; if (!skater.supported) { driver.flick(flipFor(x, y)); pad.used = true; } pad.x = e.clientX; pad.y = e.clientY; } });
 for (const k of ['pointerup', 'pointercancel']) jump.addEventListener(k, e => { if (e.pointerId !== pad.id) return; pad.id = null; driver.aim = [0, 0]; jump.classList.remove('on'); if (driver.charge) act.pop(false); else if (!pad.used && !skater.supported && skater.flip) driver.flick(skater.flip.kind); });
 for (const b of document.querySelectorAll('[data-act]')) { const f = act[b.dataset.act], hold = /grab|loose|hang|shoot/.test(b.dataset.act), d = () => coarse ? [Math.round(stick.x), Math.round(stick.y)] : [0, 0]; b.addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'play') { f(true, d()); b.classList.add('on'); } }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => { b.classList.remove('on'); if (mode === 'play' && hold) f(false); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
-function mute() { muted = !muted; store.set('mute', muted ? '1' : '0'); if (sound) sound.out.gain.value = muted ? 0 : 0.9; $('mute').textContent = muted ? 'Sound off' : 'Sound on'; } $('mute').onclick = mute; $('mute').textContent = muted ? 'Sound off' : 'Sound on';
+function mute() { muted = !muted; if (mode === 'play') say(muted ? 'Sound off' : 'Sound on', coarse ? '' : 'M turns it on and off'); if (sound) sound.out.gain.value = muted ? 0 : 0.9; $('mute').textContent = muted ? 'Sound off' : 'Sound on'; } $('mute').onclick = mute; $('mute').textContent = muted ? 'Sound off' : 'Sound on';
 $('play').onclick = () => { wake(); setMode('play'); intro?.start(false, sound); if (!coarse) lock(); }; $('vr').onclick = enterVR; $('quit').onclick = () => setMode('menu');
-document.addEventListener('visibilitychange', () => { if (sound) document.hidden && mode !== 'xr' ? sound.c.suspend() : mode !== 'menu' && sound.c.resume(); });
+document.addEventListener('visibilitychange', () => { if (sound) document.hidden && mode !== 'xr' ? (sound.c.suspend(), hum?.pause()) : mode !== 'menu' && (alive = performance.now(), wake()); });
 
 function setMode(m) {
   intro?.stop();
   mode = m; avatar.own = m === 'menu' ? 0 : 1; SELF.uOwn.value = m === 'xr' ? 0.2 : m === 'play' ? 0.2 : 0; if (m !== 'play' && document.pointerLockElement) document.exitPointerLock(); document.body.dataset.mode = m; keys.clear(); flick = null; driver.clear(); openBook(false); skater.tilt = m === 'xr' ? 0.25 : 0.22;
-  if (m === 'menu') { skater.back = 0; demo.i = -1; demo.next(); if (sound) sound.c.suspend(); } else { skater.score = 0; skater.autoTurn = m === 'play'; skater.back = m === 'play' ? 0.5 : 0; skater.reset(); if (m === 'play') { driver.input.head.p.set(0, 1.5, 0); skater.calibrate(driver.input.head.p); } freshDucks(); step = 0; pushes = 0; turnT = 0; }
+  if (m === 'menu') { skater.back = 0; demo.i = -1; demo.next(); if (sound) sound.c.suspend(); hum?.pause(); } else { if (sound) wake(); skater.score = 0; skater.autoTurn = m === 'play'; skater.back = m === 'play' ? 0.5 : 0; skater.reset(); if (m === 'play') { driver.input.head.p.set(0, 1.5, 0); skater.calibrate(driver.input.head.p); } freshDucks(); step = 0; pushes = 0; turnT = 0; }
   modes.stop(); document.body.dataset.game = 'free'; firing = false; xr.list = null; if (m === 'play') begin(pick);
   const inXR = m === 'xr'; vignette.visible = inXR; hud.float.visible = inXR; camFresh = true; cam.clearViewOffset(); size();
 }
@@ -311,6 +322,7 @@ function pace(ms, dt) { if (mode === 'xr' || still || mode === 'xr' || document.
 
 let clock = 0;
 export function tick(dt, frame) {
+  listen();
   if (intro && intro.t >= 0) { const ref = frame && renderer.xr.getReferenceSpace(), v = ref && frame.getViewerPose(ref); if (v) { xr.head.p.copy(v.transform.position); xr.head.q.copy(v.transform.orientation); } if (intro.update(dt, xr.head)) { for (const h of xr.hands) h.spent = true; for (const k of ['low', 'high', 'swap', 'click', 'pull', 'list']) xr.btn[k] = true; return; } }      // the game waits for the logo
   { // in the headset, aiming in the air slows everything down for a moment
     const y = modes.you, want = mode === 'xr' && y.weapon && !skater.off && !skater.supported && skater.airT > 0.08 && slowT2 > 0 && (y.draw > 0.2 || xr.hands.some(h => h.pull)); if (want) slowT2 -= dt; else if (skater.supported) slowT2 = 1.6; slow = damp(slow, want ? 0.4 : 1, 12, dt); if (slow < 0.985) dt *= slow; }
