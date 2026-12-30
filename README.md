@@ -16,7 +16,8 @@ and climb with your hands.
 | Tag | Skate away from whoever is it. Least time as it wins |
 | Battle | Pistols, bows and swords. Knock the others off their boards, first to 7 wins |
 | Snowboard | Race three others down a mountain. First to the bottom wins. Backflips and frontflips turn all of you over, not just the board |
-| Surf | Waves roll in, stand up, break and crash. Some are small, some are five metres tall, and big ones score more. Catch one, ride it until it shuts down, then swim or paddle out to the next. Turns, airs, rubber ducks and barrels score. Now and then the sea pulls back, rocks and an old shipwreck come out of the water, and a tsunami twice as tall rolls in for five times the points |
+| Surf | Waves roll in, stand up, break and crash. Some are small, some are five metres tall, and big ones score more. Catch one and go with it straight to the beach, or turn along it and ride the wall until it shuts down, then swim or paddle out to the next. Turns, airs, rubber ducks and barrels score. Now and then the sea pulls back, rocks and an old shipwreck come out of the water, and a tsunami twice as tall rolls in for five times the points |
+| Boogie board | You start on the sand with the board under your arm. Run at the wet sand and drop it to skim, or wade out, turn to the beach and let the white water take you in. Paddle further out to catch a green wave |
 | Sandbox | Do anything, on the mountain or in the park: jumps, rails, speed pads, trampolines, riders, weapons, beach balls, moon gravity, super speed |
 | Points race | Gates, tricks and places all score. Highest points wins |
 
@@ -88,7 +89,8 @@ Plain files, no build step: serve the folder with any web server (`npm start`).
 plays the VR mode on an emulated Quest 3, `tools/test-flat.mjs keys|touch` plays
 the screen version, `tools/test-games.mjs keys|touch|xr` starts every
 game, `tools/test-battle.mjs keys|touch|xr` tries the weapons,
-`tools/test-waves.mjs keys|touch|xr` goes surfing, and
+`tools/test-waves.mjs keys|touch|xr` goes surfing,
+`tools/test-beach.mjs keys|touch|xr` takes the boogie board to the beach, and
 `tools/test-build.mjs keys|touch|xr` builds in the sandbox. Those need Playwright, the `iwer` package and a local server on port 8080.
 
 ## Sounds

@@ -1,10 +1,12 @@
 // The board when nobody is standing on it: a real rigid body. It rolls on its wheels,
 // tumbles, bounces off its nose and tail, slides on its side and comes to rest.
 import { Vector3, Quaternion } from '../vendor/three.module.min.js';
-import { sdf, normal } from './park.js?v=23'; import { level, stream } from './wave.js?v=23';
+import { sdf, normal } from './park.js?v=24'; import { level, stream, SEA, bedAt } from './wave.js?v=24';
 const { min, max, abs, sqrt, hypot, sin, cos, exp } = Math;
 // contact points in the board's own space: [x, y, z, radius, is it a wheel]. y = 0 is where the wheels touch
 const POINTS = []; for (const x of [-0.108, 0.108]) for (const z of [-0.245, 0.245]) POINTS.push([x, 0.04, z, 0.04, 1]); for (const z of [-0.43, 0.43]) for (const x of [-0.06, 0.06]) POINTS.push([x, 0.2, z, 0.012, 0]); for (const x of [-0.12, 0.12]) for (const z of [-0.2, 0.2]) POINTS.push([x, 0.134, z, 0.012, 0]);
+// a boogie board has no wheels: it lies flat on its belly
+const FLAT = []; for (const x of [-0.2, 0, 0.2]) for (const z of [-0.5, -0.25, 0.25, 0.5]) if (x || abs(z) > 0.3) for (const y of [0.097, 0.123]) FLAT.push([x * (abs(z) > 0.3 ? 0.75 : 1), y, z, 0.012, 0]);
 const COM = 0.1, IX = 1 / 0.068, IY = 1 / 0.07, IZ = 1 / 0.013;
 export class Loose {
   constructor() { this.p = new Vector3(); this.q = new Quaternion(); this.v = new Vector3(); this.w = new Vector3(); this.rest = 0; this.asleep = false; this.hits = []; }
@@ -17,6 +19,8 @@ export class Loose {
     this.rest = this.v.lengthSq() < 0.006 && this.w.lengthSq() < 0.05 ? this.rest + dt : 0; if (this.rest > 0.5) { this.asleep = true; this.v.set(0, 0, 0); this.w.set(0, 0, 0); }
     if (this.p.y < -8 || !isFinite(this.p.y)) this.start(A.set(this.p.x || 30, 1, this.p.z || 18).clone(), this.q.identity(), B.set(0, 0, 0).clone(), B.clone());
   }
+  // does the water carry it here?
+  get afloat() { return !SEA.beach || level(this.p.x, this.p.z) - bedAt(this.p.x, this.p.z) > 0.12; }
   // at sea: it bobs on the water, rights itself, and the leash brings it back to your side
   float(dt, s) {
     this.age += dt; this.asleep = false; const n = max(1, Math.ceil(dt * 120)), h = dt / n, H = s.foot.head, p = this.p, v = this.v, w = this.w;
@@ -36,7 +40,7 @@ export class Loose {
     this.v.y -= 9 * h; this.v.multiplyScalar(1 - 0.05 * h); this.w.multiplyScalar(1 - 0.5 * h); this.p.addScaledVector(this.v, h);
     const w = this.w.length(); if (w > 45) this.w.setLength(45); if (w > 1e-5) this.q.premultiply(Q.setFromAxisAngle(A.copy(this.w).divideScalar(w), min(w, 45) * h)).normalize();
     if (sdf(this.p.x, this.p.y, this.p.z) > 0.55) return; QI.copy(this.q).invert(); S.set(1, 0, 0).applyQuaternion(this.q); let deep = 0;
-    for (const [x, y, z, rad, wheel] of POINTS) {
+    for (const [x, y, z, rad, wheel] of this.flat ? FLAT : POINTS) {
       R.set(x, y - COM, z).applyQuaternion(this.q); P.copy(R).add(this.p); const d = sdf(P.x, P.y, P.z) - rad; if (d > 0) continue; normal(sdf, P, N); R.addScaledVector(N, -rad);
       if (-d > deep) { deep = -d; G.copy(N); } V.crossVectors(this.w, R).add(this.v); const vn = V.dot(N); if (vn >= 0) continue;
       const j = -vn * (vn < -0.7 ? 1.32 : 1) / this.soft(R, N); J.copy(N).multiplyScalar(j); this.v.add(J); this.spin(J, R); if (vn < -1.1) this.hits.push({ p: P.clone(), n: N.clone(), power: -vn / 6, wheel });

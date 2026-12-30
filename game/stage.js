@@ -1,18 +1,18 @@
 // What the games look like: the other riders, names over their heads, race gates, weapons,
 // shots, and the boards of numbers. modes.js says what is true, this draws it.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, box, rod, ball } from './geo.js?v=23';
-import { sdf, normal } from './park.js?v=23';
-import { Avatar } from './avatar.js?v=23';
-import { Armoury, bladeTurn, lookQ } from './weapons.js?v=23';
-import { Toys } from './built.js?v=23';
-import { GATES, GAMES } from './modes.js?v=23';
-import { buildCourse } from './places.js?v=23';
-import { buildSnow } from './snow.js?v=23';
-import { buildSea } from './sea.js?v=23';
-import { FINISH2, midX, snowY } from './hill.js?v=23';
-import { load } from './scene.js?v=23';
-import { FINISH, POINTS } from './course.js?v=23';
+import { INK, merge, box, rod, ball } from './geo.js?v=24';
+import { sdf, normal } from './park.js?v=24';
+import { Avatar } from './avatar.js?v=24';
+import { Armoury, bladeTurn, lookQ } from './weapons.js?v=24';
+import { Toys } from './built.js?v=24';
+import { GATES, GAMES } from './modes.js?v=24';
+import { buildCourse } from './places.js?v=24';
+import { buildSnow } from './snow.js?v=24';
+import { buildSea } from './sea.js?v=24';
+import { FINISH2, midX, snowY } from './hill.js?v=24';
+import { load } from './scene.js?v=24';
+import { FINISH, POINTS } from './course.js?v=24';
 const V = THREE.Vector3, DISPLAY = '"Shrikhand", "Cooper Black", serif', BODY = '"Outfit", "Avenir Next", sans-serif', clamp = (v, a, b) => Math.max(a, Math.min(b, v)), UP = new V(0, 1, 0), Z = new V(0, 0, -1), A = new V(), B = new V(), C = new V(), N = new V(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
 export const LOOKS = [{ name: 'You', tint: INK.coral }, { fur: '#6b4630', face: '#f0c79a', helmet: '#4fb8b8', vest: '#f0553a', tint: '#4fb8b8' }, { fur: '#3b3f46', face: '#d9a77e', helmet: '#f5b02e', vest: '#4fb8b8', tint: '#f5b02e' }, { fur: '#4a5c3a', face: '#e8c49c', helmet: '#fff1dc', vest: '#d8567e', tint: '#ee7aa0' }];
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { c, g: c.getContext('2d'), t }; };
@@ -37,9 +37,9 @@ const pts = [[0, 0.13], [0.1, 0.01], [0.042, 0.01], [0.042, -0.11], [-0.042, -0.
     const k = this.menu = canvas(900, 1240); this.card = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4 * k.c.height / 900), flat(k.t, { depthTest: false })); this.card.position.set(0, 0.08, -1.5); this.card.renderOrder = 40; this.card.visible = false; talk.add(this.card);
   }
   // places that are only built the first time a game needs them
-  async place(game, park) { this.park = park; if (game === 'surf' && !this.sea) { this.sea = buildSea(park.sunDir, park.U, { lite: this.lite }); this.sea.ducks.push(...park.ducks(6, true)); this.scene.add(this.sea.root); } if (/snow|sandbox/.test(game) && !this.snow) { const map = await load('snow.jpg', { anisotropy: 4 }); this.snow ||= buildSnow(park.sunDir, park.U, map, { lite: this.lite }); if (!this.snow.root.parent) this.scene.add(this.snow.root); } if (game === 'obby' && !this.course) { this.course = buildCourse(park.sunDir, park.U.tCon.value, { lite: this.lite }); this.scene.add(this.course.root); } }
+  async place(game, park) { this.park = park; if (/surf|boogie/.test(game) && !this.sea) { this.sea = buildSea(park.sunDir, park.U, { lite: this.lite }); this.sea.ducks.push(...park.ducks(6, true)); this.scene.add(this.sea.root); } if (/snow|sandbox/.test(game) && !this.snow) { const map = await load('snow.jpg', { anisotropy: 4 }); this.snow ||= buildSnow(park.sunDir, park.U, map, { lite: this.lite }); if (!this.snow.root.parent) this.scene.add(this.snow.root); } if (game === 'obby' && !this.course) { this.course = buildCourse(park.sunDir, park.U.tCon.value, { lite: this.lite }); this.scene.add(this.course.root); } }
   async ready(n) { // the others are only made the first time a game needs them
-    while (this.cast.length < n + 1) { const i = this.cast.length, look = LOOKS[i], c = { look, avatar: null }; this.cast.push(c); c.avatar = await Avatar.load(this.root, { ...look, plain: this.lite }); c.avatar.board.snow(!!this.away); c.blob = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2), this.shade); c.blob.renderOrder = 1; this.root.add(c.blob); c.tag = canvas(256, 128); c.sign = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.5), flat(c.tag.t, { depthTest: false })); c.sign.renderOrder = 12; this.root.add(c.sign); }
+    while (this.cast.length < n + 1) { const i = this.cast.length, look = LOOKS[i], c = { look, avatar: null }; this.cast.push(c); c.avatar = await Avatar.load(this.root, { ...look, plain: this.lite }); c.avatar.board.snow(this.look || false); c.blob = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2), this.shade); c.blob.renderOrder = 1; this.root.add(c.blob); c.tag = canvas(256, 128); c.sign = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.5), flat(c.tag.t, { depthTest: false })); c.sign.renderOrder = 12; this.root.add(c.sign); }
   }
   hide() { return [...this.park.land, ...this.extra]; }
   boom(p, tint, size = 1) { if (this.eyeAt) size = Math.min(size, p.distanceTo(this.eyeAt) * 0.34); const m = this.booms[this.nb++ % this.booms.length]; m.position.copy(p); m.material.color.set(tint).multiplyScalar(2.2); m.life = 1; m.size = size; m.visible = true; }
@@ -57,7 +57,7 @@ const pts = [[0, 0.13], [0.1, 0.01], [0.042, 0.01], [0.042, -0.11], [-0.042, -0.
   }
   update(modes, dt, eye, probe, xrArms) {
     this.arms.start(); if (xrArms) for (const h of [0, 1]) { const b = xrArms[h]?.beam; if (b) this.arms.beam(h, b.from, b.to, b.hot, b.line); if (xrArms[h]?.arc) this.arms.arc(xrArms[h].arc.from, xrArms[h].arc.dir, xrArms[h].arc.v, xrArms[h].arc.fall); }
-    this.t += dt; this.course?.update(modes, this.t); this.snow?.update(modes, this.t, eye); this.sea?.update(modes, this.t, dt, eye, modes.you.s, this.burn); const wet = !!this.sea?.root.visible, away = !!this.snow?.root.visible || wet; this.sea?.ducks.forEach((m, i) => { const d = modes.floats?.[i]; m.visible = wet && !!d; if (!m.visible) return; m.position.copy(d.p); m.quaternion.setFromUnitVectors(UP, d.hit ? UP : d.up); m.rotateY(d.turn + (d.hit ? 0 : Math.sin(this.t * 1.3 + i))); if (d.hit) m.rotateX(d.hit * 9); this.park.herd.live(m, dt, eye, d.hit, false); }); this.toys.update(modes, this.t, away); if (this.away !== away) { this.away = away; for (const o of this.hide()) o.visible = !away; for (const c of this.cast) c.avatar?.board.snow(wet ? 'sea' : away); } const on = modes.on; this.root.visible = on;
+    this.t += dt; this.course?.update(modes, this.t); this.snow?.update(modes, this.t, eye); this.sea?.update(modes, this.t, dt, eye, modes.you.s, this.burn); const wet = !!this.sea?.root.visible, away = !!this.snow?.root.visible || wet, look = wet ? modes.game === 'boogie' ? 'foam' : 'sea' : away; this.sea?.ducks.forEach((m, i) => { const d = modes.floats?.[i]; m.visible = wet && !!d; if (!m.visible) return; m.position.copy(d.p); m.quaternion.setFromUnitVectors(UP, d.hit ? UP : d.up); m.rotateY(d.turn + (d.hit ? 0 : Math.sin(this.t * 1.3 + i))); if (d.hit) m.rotateX(d.hit * 9); this.park.herd.live(m, dt, eye, d.hit, false); }); this.toys.update(modes, this.t, away); if (this.away !== away) { this.away = away; for (const o of this.hide()) o.visible = !away; } if (this.look !== look) { this.look = look; for (const c of this.cast) c.avatar?.board.snow(look); } const on = modes.on; this.root.visible = on;
     this.arrow.visible = on && !!modes.point && modes.phase === 'go'; if (!on) { this.arms.finish(modes, dt, Q, null); return; }
     eye.getWorldPosition(A); (this.eyeAt ||= new V()).copy(A); eye.getWorldQuaternion(Q); modes.riders.forEach((r, i) => {
       const c = this.cast[i]; if (!c?.avatar) return; const s = r.s;

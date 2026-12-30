@@ -1,8 +1,8 @@
 // A pretend head and pair of hands for anyone without a headset, and for the demo
 // rider. Keys and taps become wishes; this moves the arms so it all looks alive.
 import { Vector3, Quaternion, Euler } from '../vendor/three.module.min.js';
-import { TUNE } from './skater.js?v=23';
-import { flipFor } from './tricks.js?v=23';
+import { TUNE } from './skater.js?v=24';
+import { flipFor } from './tricks.js?v=24';
 
 const HEAD = 1.5, UP = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;

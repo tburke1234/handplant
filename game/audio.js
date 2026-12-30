@@ -1,6 +1,6 @@
 // Every sound is made here as it is needed, except the duck: that is a real one (see README for who recorded it).
-import { Music } from './music.js?v=23';
-const real = fetch(new URL('../assets/quack.mp3', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null), QUACKS = [0, 1, 2, 3].map(i => [i * 0.75 + 0.07, 0.62]);      // where each of its four quacks starts, and how long to play
+import { Music } from './music.js?v=24';
+const real = fetch(new URL('../assets/quack.mp3?v=24', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null), QUACKS = [0, 1, 2, 3].map(i => [i * 0.75 + 0.07, 0.62]);      // where each of its four quacks starts, and how long to play
 export class Sound {
   constructor(ctx, dest = ctx.destination) {
     this.c = ctx; this.out = ctx.createGain(); this.out.gain.value = 0.9; const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; this.sea = ctx.createBiquadFilter(); this.sea.type = 'lowpass'; this.sea.frequency.value = 20000; this.out.connect(this.sea).connect(comp).connect(dest);
@@ -53,6 +53,7 @@ export class Sound {
       case 'spit': this.hiss(t, 'highpass', 1700, 0.6, 0.5 * p, 0.8, 0, 0.04); this.hiss(t, 'bandpass', 520, 0.9, 0.7 * p, 0.6, 1900, 0.05); break;
       case 'churn': { const b = e.big ?? 1, m = Math.min(1, 0.25 + b * 0.3); this.hiss(t, 'lowpass', 820 - 90 * b, 0.8, 1.0 * m, 0.6 + 0.9 * b, 170, 0.02); this.tone(t, 'sine', 90 - 10 * b, 34, 0.6 * m, 0.4 + 0.3 * b); if (b > 1.6) for (let i = 1; i < b * 2; i++) this.hiss(t + i * 0.3, 'lowpass', 380, 0.8, 0.7 * m, 0.5, 90, 0.08); for (let i = 0; i < 4 + b * 5; i++) this.tone(t + 0.25 + i * 0.13, 'sine', 180 + (i * 97) % 160, 420 + (i * 61) % 240, 0.09, 0.07); break; }
       case 'dive': this.hiss(t, 'lowpass', 1100, 0.7, 0.55, 0.5, 260); for (let i = 0; i < 5; i++) this.tone(t + 0.2 + i * 0.1, 'sine', 220 + (i * 83) % 150, 480, 0.07, 0.06); break;
+      case 'swash': this.hiss(t, 'bandpass', 1500, 0.45, 0.42 * p, 1.5, 620, 0.45); this.hiss(t + 0.5, 'highpass', 3900, 0.5, 0.13 * p, 2.4, 0, 0.7); break;      // a thin sheet of water running up the sand
       case 'paddle': this.hiss(t, 'bandpass', 760, 0.9, 0.3 * p + 0.08, 0.2, 420); this.hiss(t + 0.05, 'highpass', 2400, 0.5, 0.1 * p, 0.14); break;
       case 'gate': this.tone(t, 'triangle', 880, 880, 0.2, 0.12); this.tone(t + 0.07, 'triangle', 1319, 1319, 0.2, 0.22); break;
       case 'tag': this.tone(t, 'square', 220, 440, 0.16, 0.12); this.tone(t + 0.1, 'triangle', 660, 330, 0.3, 0.25); this.hiss(t, 'lowpass', 1400, 0.7, 0.4, 0.08); break;

@@ -2,7 +2,7 @@
 // it sticks to, and your body goes the other way. Let go while moving and you fly.
 // The same body also walks, jumps and climbs from plain key or thumb wishes.
 import { Vector3, Quaternion } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal } from './park.js?v=23'; import { at, level, stream, froth, FLOOR } from './wave.js?v=23';
+import { sdf, handSdf, normal } from './park.js?v=24'; import { at, level, stream, froth, FLOOR, SEA, bedAt } from './wave.js?v=24';
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2 } = Math, clamp = (v, a, b) => max(a, min(b, v)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const WALK = { gravity: 8.8, hand: 0.07, reach: 1.1, boost: 1.25, top: 7.8, eye: 0.8, run: 5.6, jump: 4.9, climb: 3.1 };
 const BODY = [[0, 0.16], [-0.3, 0.17]];      // head, and the belly under it: [height from the eyes, radius]
@@ -13,7 +13,7 @@ export class Foot {
   // move the body, sliding along anything solid. Returns how hard it hit
   slide(move) {
     let hit = 0; const n = max(1, Math.ceil(move.length() / 0.05)), H = this.head;
-    for (let i = 0; i < n; i++) { H.addScaledVector(move, 1 / n); for (const [y, r] of BODY) { P.copy(H); P.y += y; const d = sdf(P.x, P.y, P.z) - r; if (d >= 0) continue; normal(sdf, P, N); H.addScaledVector(N, -d); const vn = this.v.dot(N); if (vn < 0) { hit = max(hit, -vn); this.v.addScaledVector(N, -vn); if (N.y > 0.5) this.belly = 0.1; } } }
+    for (let i = 0; i < n; i++) { H.addScaledVector(move, 1 / n); for (const [y, r] of BODY) { P.copy(H); P.y += y - (this.tall || 0); const d = sdf(P.x, P.y, P.z) - r; if (d >= 0) continue; normal(sdf, P, N); H.addScaledVector(N, -d); const vn = this.v.dot(N); if (vn < 0) { hit = max(hit, -vn); this.v.addScaledVector(N, -vn); if (N.y > 0.5) this.belly = 0.1; } } }
     return hit;
   }
   // slide a palm from a to b and stop at the first thing it meets
@@ -23,14 +23,14 @@ export class Foot {
 
   // ------------------------------------------------------------ real hands
   hands(dt, input) {
-    const s = this.s, v = this.v, H = this.head; this.t += dt; this.free = max(0, (this.free || 0) - dt); this.belly = max(0, (this.belly || 0) - dt); let was = s.hands.some(h => h.touch);
-    if (!was) { v.y = max(v.y - WALK.gravity * dt, -16); if (this.belly > 0) v.multiplyScalar(exp(-dt * 5)); }
+    const s = this.s, v = this.v, H = this.head; this.t += dt; this.free = max(0, (this.free || 0) - dt); this.belly = max(0, (this.belly || 0) - dt); this.walk = max(0, (this.walk || 0) - dt); { const up = SEA.beach ? max(this.walk > 0 ? 0.2 : 0, clamp((this.wade || 0) - 0.32, 0, 0.32)) : 0; this.tall = (this.tall || 0) + (up - (this.tall || 0)) * (1 - exp(-dt * 6)); } let was = s.hands.some(h => h.touch);
+    if (!was) { v.y = max(v.y - WALK.gravity * dt, -16); if (this.belly > 0 && !(this.walk > 0)) v.multiplyScalar(exp(-dt * 5)); }
     // fall, and follow your real head as you move it
     s.toWorld(input.head.p, W); M.copy(W).addScaledVector(v, was ? 0 : dt).sub(H); if (M.length() > 1.2) M.setLength(1.2); const hit = this.slide(M); s.rig.add(M.copy(H).sub(W)); if (hit > 2.2) s.emit('thud', { power: clamp(hit / 9, 0.1, 1) });
     // each hand: did it meet something? then your body moves instead of the hand
     let n = 0; M.set(0, 0, 0);
     s.hands.forEach((h, i) => {
-      const cur = C[i]; h.off = false; if (!h.valid || h.carry) { h.touch = false; h.lock = null; return; } s.toWorld(h.local, cur); D2.subVectors(cur, H); if (D2.length() > WALK.reach) cur.copy(H).addScaledVector(D2, WALK.reach / D2.length()); if (h.pos.distanceTo(cur) > 1.3) h.pos.copy(cur);
+      const cur = C[i]; h.off = false; if (!h.valid || h.carry) { h.touch = false; h.lock = null; return; } if (this.walk > 0 && !h.grip) { h.touch = false; h.lock = null; s.toWorld(h.local, h.pos); return; } s.toWorld(h.local, cur); D2.subVectors(cur, H); if (D2.length() > WALK.reach) cur.copy(H).addScaledVector(D2, WALK.reach / D2.length()); if (h.pos.distanceTo(cur) > 1.3) h.pos.copy(cur);
       // a fresh squeeze sticks the hand; keeping the button held afterwards never glues you down again
       const fresh = h.grip && !h.held; h.held = h.grip; if (!h.grip) h.lock = null; else if (!h.lock && fresh) h.want = 0.35; h.want = h.grip ? (h.want || 0) - dt : 0;
       if (h.lock && h.n.y > 0.7 && D.subVectors(cur, h.lock).dot(h.n) > 0.13) { h.lock = null; h.touch = false; }      // lift it off the floor and it comes free
@@ -74,7 +74,7 @@ export class Foot {
         l = W.length(); if (l > 0.05 && wet > 0.25) { v.addScaledVector(W, (!w.swing ? 4.4 : pull > 0.4 ? 9 : 3.2) * h_); paddle = max(paddle, l * 2); }
       }
       if (this.down > 0) { this.down -= h_; v.y -= 11 * h_; v.addScaledVector(D2.copy(F2).setY(0).normalize(), 3 * h_); }
-      H.addScaledVector(v, h_); const sand = FLOOR + 0.35; if (H.y < sand) { H.y = sand; if (v.y < 0) v.y = 0; } if (!isFinite(H.y)) { H.set(H.x || 0, 1, H.z || 0); v.set(0, 0, 0); }
+      H.addScaledVector(v, h_); const sand = (SEA.beach ? bedAt(H.x, H.z) : FLOOR) + 0.35; if (H.y < sand) { H.y = sand; if (v.y < 0) v.y = 0; } if (!isFinite(H.y)) { H.set(H.x || 0, 1, H.z || 0); v.set(0, 0, 0); }
     }
     if (!keys) s.rig.add(M.copy(H).sub(W.copy(s.toWorld(input.head.p, W))));
     if (keys && w.jump && !out && this.wet > 0.3 && !(this.down > 0)) { this.down = 0.42; s.emit('dive', { power: 0.6 }); }
@@ -83,11 +83,14 @@ export class Foot {
     // hands
     this.kick = (this.kick || 0) + (paddle - (this.kick || 0)) * (1 - exp(-dt * 6)); this.gait += dt * (0.35 + min(1.4, this.kick * 0.55));
     s.hands.forEach((h, i) => {
-      h.touch = false; h.off = false; h.n.lerp(UP, 0.2).normalize(); const e = i ? 1 : -1; if (!keys) { s.toWorld(h.local, h.pos); return; } const c = cos(s.yaw), q = sin(s.yaw), F = this.f.set(-q, 0, -c), R = this.r.set(c, 0, -q), m = w.swing?.[i], a = (this.gait + i * 0.5) * 2 * PI, go = clamp(this.kick, 0, 1);
+      h.touch = false; h.off = false; h.n.lerp(UP, 0.2).normalize(); const e = i ? 1 : -1; if (keys && h.carry) { this.hold(h, e, this.f.set(-sin(s.yaw), 0, -cos(s.yaw)), this.r.set(cos(s.yaw), 0, -sin(s.yaw))); return; } if (!keys) { s.toWorld(h.local, h.pos); return; } const c = cos(s.yaw), q = sin(s.yaw), F = this.f.set(-q, 0, -c), R = this.r.set(c, 0, -q), m = w.swing?.[i], a = (this.gait + i * 0.5) * 2 * PI, go = clamp(this.kick, 0, 1);
       T.copy(H).addScaledVector(R, e * (0.3 + 0.1 * (1 - go))); if (m?.on) { T.addScaledVector(F, m.f * 0.9 + 0.3); T.y -= m.up ? 0.02 : 0.32; } else { T.addScaledVector(F, 0.38 + 0.42 * go * cos(a)); T.y += -0.24 + go * (0.24 * sin(a) + 0.02) + (1 - go) * 0.05 * sin(this.t * 2 + i * 3); } if (out) { T.copy(H).addScaledVector(R, e * 0.45).addScaledVector(F, 0.35 + 0.25 * sin(this.t * 9 + i * 2)); T.y += 0.25 * cos(this.t * 8 + i); }
       h.pos.addScaledVector(v, dt); h.pos.lerp(T, 1 - exp(-dt * (m?.on ? 40 : 14))); if (h.pos.distanceTo(H) > 1.25) h.pos.copy(T); Q.setFromAxisAngle(UP, s.yaw + e * 0.12); h.quat.copy(Q).multiply(Q2.setFromAxisAngle(X.set(0, 0, 1), e * PI / 2)); s.toRoomDir(v, h.vel);
     });
   }
+
+  // the hand that has the board under its arm
+  hold(h, e, F, R) { h.touch = false; T.copy(this.head).addScaledVector(R, e * 0.31).addScaledVector(F, 0.2); T.y -= 0.56 - 0.02 * sin(this.gait * PI * 2); h.pos.copy(T); h.n.lerp(UP, 0.2).normalize(); Q.setFromAxisAngle(UP, this.s.yaw + e * 0.1); h.quat.copy(Q).multiply(Q2.setFromAxisAngle(X.set(0, 0, 1), e * PI / 2)); this.s.toRoomDir(this.v, h.vel); }
 
   // ------------------------------------------------------------ keys and thumbs
   keys(dt, w) {
@@ -111,7 +114,7 @@ export class Foot {
       const up = (climb ? 1 : 0.9) * WALK.climb; T.copy(W).addScaledVector(this.wall, -W.dot(this.wall)).multiplyScalar(2.4); T.y = up; this.under = max(0, (this.under || 0) - dt); T.addScaledVector(this.wall, this.under > 0 ? 1.5 : -0.7); v.lerp(T, 1 - exp(-dt * 14));
       if (w.jump) { v.copy(this.wall).multiplyScalar(3.4).addScaledVector(W, 0.5); v.y = 4.4; this.climbing = 0; this.jumpT = 0; s.emit('leap', { power: 0.7 }); }
     } else if (this.grounded) {
-      const want = WALK.run * (w.slow ? 0.45 : 1); T.copy(W).multiplyScalar(want); T.addScaledVector(floorN, -T.dot(floorN)); const k = 1 - exp(-dt * (l > 0.1 ? 9 : 11)); v.x += (T.x - v.x) * k; v.z += (T.z - v.z) * k; if (!was && v.y < -2.2) { s.emit('thud', { power: clamp(-v.y / 9, 0.1, 1) }); this.bobV = v.y * 0.05; }
+      const want = WALK.run * (w.slow ? 0.45 : 1) * (1 - 0.45 * clamp((this.wade || 0) / 0.6, 0, 1)); T.copy(W).multiplyScalar(want); T.addScaledVector(floorN, -T.dot(floorN)); const k = 1 - exp(-dt * (l > 0.1 ? 9 : 11)); v.x += (T.x - v.x) * k; v.z += (T.z - v.z) * k; if (!was && v.y < -2.2) { s.emit('thud', { power: clamp(-v.y / 9, 0.1, 1) }); this.bobV = v.y * 0.05; }
       const bounce = abs(sin(this.gait * PI)) * 0.075 * min(1, hypot(v.x, v.z) / 3); v.y = clamp((stand + bounce - gap) * 14, -3, 5); this.airT = 0;
       if (w.jump && !out) { v.y = WALK.jump; v.x *= 1.12; v.z *= 1.12; this.grounded = false; this.jumpT = 0; s.emit('leap', { power: 0.6 }); }
     } else { this.airT += dt; v.y -= WALK.gravity * dt; const k = 1 - exp(-dt * 1.6); if (l > 0.1) { v.x += (W.x * WALK.run - v.x) * k; v.z += (W.z * WALK.run - v.z) * k; } }
@@ -119,7 +122,7 @@ export class Foot {
     // ---- hands: one after the other, planted in the world while the body goes past
     const go = this.climbing > 0 ? abs(v.y) : hypot(v.x, v.z), stride = this.climbing > 0 ? 0.62 : 1.05 + go * 0.07; if (go > 0.35 && (this.grounded || this.climbing > 0)) this.gait += go * dt / stride; const side = Math.floor(this.gait) % 2;
     this.plant.forEach((k, i) => {
-      const h = s.hands[i], e = i ? 1 : -1, held = this.grounded || this.climbing > 0; k.t = min(1, k.t + dt * (held ? 5.4 + go * 0.9 : 7)); const mine = Math.floor(this.gait) !== k.step && side === i;
+      const h = s.hands[i], e = i ? 1 : -1, held = this.grounded || this.climbing > 0; if (h.carry) { this.hold(h, e, F, R); k.down = false; return; } k.t = min(1, k.t + dt * (held ? 5.4 + go * 0.9 : 7)); const mine = Math.floor(this.gait) !== k.step && side === i;
       if (held && (mine || !k.down || k.p.distanceTo(H) > 1.42 || (go < 0.3 && k.t >= 1 && !k.idle))) {      // reach for the next hold
         k.step = Math.floor(this.gait); k.idle = go < 0.3; k.from.copy(h.pos); k.t = 0; k.down = true; T.copy(v).setY(0); if (T.length() > 0.1) T.normalize();
         if (this.climbing > 0) { k.p.copy(H).addScaledVector(this.wall, -0.2).addScaledVector(R, e * 0.24); k.p.y += 0.3; D.copy(this.wall).multiplyScalar(-1); } else { k.p.copy(H).addScaledVector(T, k.idle ? 0 : min(0.5, stride * 0.4)).addScaledVector(R, e * 0.23).addScaledVector(F, k.idle ? 0.5 : 0.2); k.p.y -= 0.3; D.set(0, -1, 0); }

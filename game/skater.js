@@ -3,11 +3,11 @@
 // It only ever sees a head and two hands (plus a few plain wishes from a keyboard),
 // so a headset, a phone and the demo rider all ride the same board.
 import { Vector3, Quaternion, Matrix4 } from '../vendor/three.module.min.js';
-import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=23';
+import { sdf, handSdf, normal, nearestRail, railPoint, SPAWN, DUCKS, poolD, wallAt } from './park.js?v=24';
 // Which way you are looking, level, whatever your head is doing: chin down or up it still knows ahead from behind
 export const ahead = (q, out) => { AH.set(0, 0, -1).applyQuaternion(q); AU.set(0, 1, 0).applyQuaternion(q); out.set(AH.x - AH.y * AU.x, 0, AH.z - AH.y * AU.z); return out.lengthSq() > 1e-4 ? out.normalize() : out.set(0, 0, -1); }; const AH = new Vector3(), AU = new Vector3();
-import { Loose } from './loose.js?v=23'; import { Foot, WALK } from './foot.js?v=23';
-import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=23';
+import { SEA, SHALLOW, level, bedAt, stream, froth } from './wave.js?v=24'; import { Loose } from './loose.js?v=24'; import { Foot, WALK } from './foot.js?v=24';
+import { FLIPS, flipFor, GRINDS, grindAim, grindName, GRABS, LET_GO } from './tricks.js?v=24';
 
 const UP = new Vector3(0, 1, 0), { sin, cos, abs, min, max, sign, PI, exp, hypot, atan2, acos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), wrap = a => atan2(sin(a), cos(a)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -37,7 +37,7 @@ export class Skater {
       trigger: false, grip: false, flickT: 0, valid: false, holding: null,
     }));
     this.ducks = DUCKS.map(p => ({ home: new Vector3(...p), pos: new Vector3(...p), vel: V(), hit: 0 }));
-    this.loose = new Loose(); this.foot = new Foot(this); this.off = false; this.tilt3 = { p: 0, r: 0, vp: 0, vr: 0, tp: 0, tr: 0 };
+    this.sink = 0; this.film = 9; this.loose = new Loose(); this.foot = new Foot(this); this.off = false; this.tilt3 = { p: 0, r: 0, vp: 0, vr: 0, tp: 0, tr: 0 };
     this.events = []; this.score = 0; this.best = 0; this.duckCount = 0; this.autoTurn = false; this.fresh = true;
     this.reset();
   }
@@ -67,9 +67,11 @@ export class Skater {
   turn(a) { this.steerT = 0; if (this.off) { // round your own head, and what your hands hold comes too
       this.yaw = wrap(this.yaw + a); for (const h of this.hands) for (const p of [h.pos, h.lock]) if (p) p.sub(this.headW).applyAxisAngle(UP, a).add(this.headW); this.toWorldDir(this.lastHead || D.set(0, 0, 0), D); this.rig.copy(this.headW).sub(D); return; }
     this.yaw = wrap(this.yaw + a); this.turned = (this.turned || 0) + a; if (!this.autoTurn && this.grounded) { this.dir.applyAxisAngle(this.ground, a); this.vel.applyAxisAngle(this.ground, a); this.flat.applyAxisAngle(UP, a); } this.placeRig(); }
-  get deckY() { return this.eyeY - TUNE.eye + TUNE.deck; }
+  get deckY() { return this.eyeY - TUNE.eye + TUNE.deck - this.sink; }
+  // floating free: the board keeps pointing where you put it, whichever way the water takes it
+  get floating() { return !!this.sea && this.caught < 0.6 && !(this.film < SHALLOW); }
   // rolling along by itself, or walking when you are off the board
-  cruise(k, dt) { if (this.off) { const F = this.foot; if (this.sea) { if (!this.tumble && F.wet > 0.2) { F.v.x += -sin(this.yaw + this.gaze) * 5 * k * dt; F.v.z += -cos(this.yaw + this.gaze) * 5 * k * dt; } return; } if (!this.tumble && F.grounded) { const a = 1 - exp(-dt * 9); F.v.x += (-sin(this.yaw + this.gaze) * 3.4 * k - F.v.x) * a; F.v.z += (-cos(this.yaw + this.gaze) * 3.4 * k - F.v.z) * a; } return; } if (!this.grounded || this.grind) return; if (!this.autoTurn) { if (this.vel.dot(this.dir) < TUNE.cruise * k) this.vel.addScaledVector(this.dir, 7 * k * dt); return; } if (this.speed > TUNE.cruise * k) return; D.copy(this.speed > 0.3 ? this.vel : D.copy(this.dir)).normalize(); this.vel.addScaledVector(D, 6 * k * dt); }
+  cruise(k, dt) { if (this.off) { const F = this.foot; if (this.sea && (!SEA.beach || this.swam)) { if (!this.tumble && F.wet > 0.2) { F.v.x += -sin(this.yaw + this.gaze) * 5 * k * dt; F.v.z += -cos(this.yaw + this.gaze) * 5 * k * dt; } return; } if (!this.tumble && (F.grounded || F.belly > 0)) { F.walk = 0.12; const a = 1 - exp(-dt * 9); const go = (SEA.beach ? 4.4 - 1.8 * min(1, F.wade || 0) : 3.4) * k; F.v.x += (-sin(this.yaw + this.gaze) * go - F.v.x) * a; F.v.z += (-cos(this.yaw + this.gaze) * go - F.v.z) * a; } return; } if (!this.grounded || this.grind) return; if (!this.autoTurn) { if (this.vel.dot(this.dir) < TUNE.cruise * k) this.vel.addScaledVector(this.dir, 7 * k * dt); return; } if (this.speed > TUNE.cruise * k) return; D.copy(this.speed > 0.3 ? this.vel : D.copy(this.dir)).normalize(); this.vel.addScaledVector(D, 6 * k * dt); }
   get gaze() { ahead(Q.setFromAxisAngle(UP, -this.yaw).multiply(this.headQ), D); return atan2(-D.x, -D.z); }
   // where a palm rests on the deck, in the player's own room space
   deckRoom(f, u, out) { const q = this.flat; D2.set(q.x * f - q.z * u, 0, q.z * f + q.x * u); this.toRoomDir(D2, out); out.x += this.feet.x; out.z += this.feet.z; out.y = this.deckY + 0.02; return out; }
@@ -83,7 +85,7 @@ export class Skater {
   // input: {head:{p,q}, hands:[{p,q,trigger,grip,push,valid}×2], wish:{steer,brake,aim,pop,flip,grab,plant,body,spin}}
   update(dt, input) {
     dt = min(dt, 0.05); const head = input.head, w = this.wish = input.wish || {}; w.aim ||= [0, 0]; this.ease.multiplyScalar(exp(-dt * 9)); this.scrape *= exp(-dt * 12);
-    if (w.board && !this.recall) this.off ? this.callBoard() : this.autoTurn && this.getOff();      // in the headset only a crash takes you off
+    if (w.board && !this.recall) this.off ? this.callBoard() : SEA.beach && this.film < 0.7 ? this.standUp() : this.autoTurn && this.getOff();      // in the headset only a crash takes you off
     if (this.off) return this.onFoot(dt, input);
     if (this.fresh) this.lastHeadY = head.p.y;
     // the board keeps itself a little ahead of your head. In the headset it goes wherever you go in your room, so it is always right there under your hands
@@ -114,7 +116,7 @@ export class Skater {
       h.from.copy(this.fresh || !h.wasValid ? s.p : h.prev); h.to.copy(s.p); h.wasValid = h.valid;
       D.copy(s.p).sub(h.from).divideScalar(dt); if (D.length() > 12) D.setLength(12);
       h.vel.lerp(D, this.fresh ? 1 : 1 - exp(-dt * 60));
-      h.prev.copy(s.p); h.quatL.copy(s.q); h.trigger = !!s.trigger; h.grip = !!s.grip || h.trigger; h.push = s.push || 0; h.pull = s.pull ?? null; if (!this.autoTurn && !this.off) h.trigger = h.grip = false; h.pushing = max(0, h.pushing - dt);
+      h.prev.copy(s.p); h.quatL.copy(s.q); if (s.rayQ) (h.quatR ||= new Quaternion()).copy(s.rayQ); h.trigger = !!s.trigger; h.grip = !!s.grip || h.trigger; h.push = s.push || 0; h.pull = s.pull ?? null; if (!this.autoTurn && !this.off) h.trigger = h.grip = false; h.pushing = max(0, h.pushing - dt);
       if (this.fresh) { h.vel.set(0, 0, 0); this.toWorld(s.p, h.pos); }
     });
   }
@@ -131,29 +133,36 @@ export class Skater {
     this.off = true; this.offAge = 0; this.tumble = 0; if (this.body) this.rest = this.body.way * (this.body.a - Math.round(this.body.a)); this.grind = this.flip = this.body = this.grab = this.plant = null; this.grounded = false; this.manual = 0; this.slide = 0; this.combo.open && (this.combo.live = 0); for (const h of this.hands) { h.on = false; h.holding = null; h.carry = false; h.pushing = 0; h.away = false; }
     this.toWorld(this.lastHead || B.set(this.feet.x, this.eyeY, this.feet.z), this.headW); this.foot.start(this.headW, fling ? fling.you : D.copy(this.vel).setY(max(this.vel.y, 0) + 1.6)); this.emit('off');
   }
+  // on the beach: get up with the board under your arm. It stays there until you lie down on it, or squeeze and throw it
+  standUp() { if (this.off) return; this.getOff({ you: D.copy(this.vel).multiplyScalar(0.5).setY(this.speed > 1 ? 1 : 0.3).clone(), board: D.set(0, 0, 0).clone(), spin: D2.set(0, 0, 0).clone() }); this.tuckIn(); }
+  tuckIn() { const h = this.hands[1]; for (const o of this.hands) o.carry = false; h.carry = true; this.carry = { h, tucked: true, at: new Vector3(-0.05, 0.2, -0.04), q: new Quaternion().setFromAxisAngle(ZZ, -PI / 2), v: new Vector3(), w: new Vector3() }; }
+  tucked() { const L = this.loose, F = this.foot, a = cos(this.yaw), b = sin(this.yaw); L.p.copy(F.head).add(D.set(a * 0.31 - b * 0.03, -0.45 + 0.012 * sin(F.gait * PI * 2), -b * 0.31 - a * 0.03)); L.q.setFromAxisAngle(UP, this.yaw - 0.06).multiply(Q.setFromAxisAngle(X.set(1, 0, 0), 0.1)).multiply(Q.setFromAxisAngle(ZZ, -PI / 2 + 0.14)); L.v.copy(F.v); L.w.set(0, 0, 0); L.asleep = false; }
   // the board comes flying back and slides in under you
-  callBoard() { if (this.recall || this.tumble > 0.2 || this.sea && this.foot.deep > 0.5) return; for (const h of this.hands) h.carry = false; this.carry = null; this.recall = { t: 0, p: this.loose.origin(new Vector3()), q: this.loose.q.clone() }; this.emit('call'); }
+  callBoard() { if (this.recall || this.tumble > 0.2 || this.sea && this.foot.deep > 0.5) return; for (const h of this.hands) h.carry = false; this.carry = null; this.recall = { t: 0, p: this.loose.origin(new Vector3()), q: this.loose.q.clone(), v: this.foot.v.clone() }; this.emit('call'); }
   getOn(p, dir, vel) {
     // keep your eyes where they are and let them settle to riding height
     const eye = A.copy(this.headW).clone(); this.off = false; this.recall = null; this.tumble = 0; this.dir.copy(dir); this.flat.copy(dir).setY(0).normalize(); this.pos.copy(p); this.vel.copy(vel); this.ground.set(0, 1, 0); this.up.set(0, 1, 0); this.grind = null; this.grindCool = 0.3; this.popT = 9; this.steer = 0; this.turnV = 0; this.weight = 0; this.vert = false; this.didPop = false; this.spin = 0; this.takeoffY = this.peakY = p.y; this.from.copy(p); this.airTricks = 0; this.bail = 0; this.dipV = 1.2;
     const d = sdf(p.x, p.y, p.z); this.grounded = d < TUNE.wheel + 0.06; if (this.grounded) { normal(sdf, p, this.ground); this.pos.addScaledVector(this.ground, TUNE.wheel - d); this.up.copy(this.ground); this.vel.addScaledVector(this.ground, -this.vel.dot(this.ground)); } this.airT = this.grounded ? 0 : 0.2;
-    if (this.sea) { this.caught = 0; this.tide.set(0, 0, this.sea.flow); this.vel.sub(this.tide); } Object.assign(this.tilt3, { p: 0, r: 0, vp: 0, vr: 0 }); for (const h of this.hands) Object.assign(h, { on: false, onT: 0, touch: false, lock: null, q0: null, carry: false, mix: 0 });
+    if (this.sea) { this.caught = 0; this.inward = SEA.beach && dir.z > 0.72 ? 1 : 0; this.tide.set(0, 0, this.sea.flow); this.vel.sub(this.tide); } Object.assign(this.tilt3, { p: 0, r: 0, vp: 0, vr: 0 }); for (const h of this.hands) Object.assign(h, { on: false, onT: 0, touch: false, lock: null, q0: null, carry: false, mix: 0 });
     const head = this.lastHead, ahead = this.autoTurn ? this.back || 0 : 0.28; this.roomYaw = wrap(atan2(-this.dir.x, -this.dir.z) - this.yaw); this.toRoomDir(D.copy(this.flat), E1); this.face.copy(E1).normalize(); this.feet.set(head.x + E1.x * ahead, 0, head.z + E1.z * ahead); this.ease.set(0, 0, 0); this.placeRig(); this.toWorld(head, B); this.ease.subVectors(eye, B); if (this.ease.length() > 1.4) this.ease.setLength(1.4); this.placeRig(); this.emit('on');
   }
   onFoot(dt, input) {
     const w = this.wish, L = this.loose, F = this.foot; this.offAge += dt; this.tumble = max(0, this.tumble - dt); this.lastHead = (this.lastHead || new Vector3()).copy(input.head.p); this.fresh = false; this.supportedT = 0;
     this.sample(dt, input); for (const h of this.hands) h.local.copy(h.to); Y.setFromAxisAngle(UP, this.yaw); this.headQ.copy(Y).multiply(input.head.q);
-    if (this.sea) { for (const h of this.hands) h.quat.copy(Y).multiply(h.quatL); if (!this.autoTurn) this.pickUp(dt); F.swim(dt, input); if (this.autoTurn) { this.toWorldDir(input.head.p, D); this.rig.copy(F.head).sub(D); } }
+    const wade = F.wade = SEA.beach ? level(F.head.x, F.head.z) - bedAt(F.head.x, F.head.z) : 0, swim = this.sea && (!SEA.beach || wade > (this.swam ? 0.54 : 0.66)); this.swam = swim; if (!swim) F.deep = 0;
+    if (swim) { for (const h of this.hands) h.quat.copy(Y).multiply(h.quatL); if (!this.autoTurn) this.pickUp(dt); F.swim(dt, input); if (this.autoTurn) { this.toWorldDir(input.head.p, D); this.rig.copy(F.head).sub(D); } }
     else if (this.autoTurn) { F.keys(dt, w); this.toWorldDir(input.head.p, D); this.rig.copy(F.head).sub(D); } else { for (const h of this.hands) h.quat.copy(Y).multiply(h.quatL); this.pickUp(dt); F.hands(dt, input); }
+    if (!swim && wade > 0.05) { stream(F.head.x, -0.1, F.head.z, T); const f = froth(F.head.x, F.head.z), k = min(0.5, dt * clamp(wade * 1.6, 0, 1) * (0.7 + 5.5 * f)); F.v.x += (T.x - F.v.x) * k; F.v.z += (T.z - F.v.z) * k; if (!this.autoTurn && wade > 0.2) for (const h of this.hands) if (h.valid && !h.carry && !h.touch && h.pos.y < bedAt(h.pos.x, h.pos.z) + wade) { this.toWorldDir(h.vel, T); F.v.x -= T.x * 1.6 * dt; F.v.z -= T.z * 1.6 * dt; } }      // you wade, and the white water shoves you
+    if (this.carry?.tucked && this.autoTurn) this.tucked();
     this.headW.copy(F.head); this.vel.copy(F.v); this.pos.copy(F.head); this.pos.y -= 0.5; this.grounded = F.grounded; this.ground.set(0, 1, 0); this.up.set(0, 1, 0); this.autoTurn ? this.flat.set(-sin(this.yaw), 0, -cos(this.yaw)) : this.toWorldDir(ahead(input.head.q, D2), this.flat);
     if (this.recall) { // fly in low, turn to face where you look, and slot in under your hands
-      const k = this.recall; k.t += dt; const u = smooth(k.t / 0.32); T.copy(F.head).addScaledVector(this.flat, this.autoTurn ? this.back || 0 : 0.28); let y = this.sea ? min(T.y, this.sea.level(T.x, T.z)) : T.y; for (let i = 0; i < 20 && T.y - y < 1.5; i++) { const d = sdf(T.x, y, T.z); if (d < 0.01) break; y -= max(d, 0.02); } const floor = T.y - y < 1.15; T.y = floor ? y : T.y - TUNE.eye; Q.setFromAxisAngle(UP, this.yaw); if (!this.autoTurn) Q.setFromAxisAngle(UP, atan2(-this.flat.x, -this.flat.z)); L.asleep = true; P.lerpVectors(k.p, T, u); P.y += sin(u * PI) * 0.25; L.q.slerpQuaternions(k.q, Q, u); L.p.set(0, 0.1, 0).applyQuaternion(L.q).add(P);
-      if (k.t >= 0.32) { P.copy(T); P.y += TUNE.wheel; D.copy(F.v); if (floor) D.y = 0; const along = D.dot(this.flat); W.copy(this.flat).multiplyScalar(along); if (!floor) W.y = D.y; if (this.sea) W.copy(D); this.getOn(P.clone(), this.flat.clone(), W.clone()); }
+      const k = this.recall; k.t += dt; const u = smooth(k.t / 0.32); T.copy(F.head).addScaledVector(this.flat, this.autoTurn ? this.back || 0 : 0.28); let y = SEA.beach ? max(bedAt(T.x, T.z), level(T.x, T.z)) : this.sea ? min(T.y, this.sea.level(T.x, T.z)) : T.y; for (let i = 0; i < 20 && T.y - y < 1.5 && !SEA.beach; i++) { const d = sdf(T.x, y, T.z); if (d < 0.01) break; y -= max(d, 0.02); } const floor = T.y - y < 1.15; T.y = floor ? y : T.y - TUNE.eye; Q.setFromAxisAngle(UP, this.yaw); if (!this.autoTurn) Q.setFromAxisAngle(UP, atan2(-this.flat.x, -this.flat.z)); L.asleep = true; P.lerpVectors(k.p, T, u); P.y += sin(u * PI) * 0.25; L.q.slerpQuaternions(k.q, Q, u); L.p.set(0, 0.1, 0).applyQuaternion(L.q).add(P);
+      if (k.t >= 0.32) { P.copy(T); P.y += TUNE.wheel; D.copy(F.v); if (SEA.beach && k.v.dot(this.flat) > D.dot(this.flat)) D.copy(k.v); if (floor) D.y = 0; const along = D.dot(this.flat); W.copy(this.flat).multiplyScalar(along); if (!floor) W.y = D.y; if (this.sea) W.copy(D); if (SEA.beach) W.copy(this.flat).multiplyScalar(max(0, along) + min(1.8, max(0, along) * 0.4)); this.getOn(P.clone(), this.flat.clone(), W.clone()); }
     } else {
-      if (!this.carry) { if (this.sea) L.float(dt, this); else L.step(dt); } for (const k of L.hits.splice(0)) this.emit('clack', k);
+      if (!this.carry) { if (this.sea && L.afloat) L.float(dt, this); else L.step(dt); } for (const k of L.hits.splice(0)) this.emit('clack', k);
       // put both hands on it, or walk onto it, and you are riding again
       if (this.offAge > 0.9 && !this.tumble && !this.carry && L.upright > 0.8) { L.origin(P); D.set(0, 0, -1).applyQuaternion(L.q).setY(0).normalize(); const over = p => { W.subVectors(p, P); return { f: W.dot(D), u: -W.x * D.z + W.z * D.x, y: W.y }; };
-        const step = this.autoTurn ? (() => { const k = over(F.head); if (this.sea) return this.offAge > 1.6 && hypot(k.f, k.u) < 0.72 && k.y < 1; if (hypot(k.f, k.u) > 1.3) this.left = true; return this.left && abs(k.f) < 0.42 && abs(k.u) < 0.3 && k.y < 1.1 && F.v.y < 0.5; })() : this.hands.map(h => { const k = over(h.pos), far = hypot(k.f, k.u); if (far > 0.65 || k.y > 0.235) h.away = true; const touch = h.valid && !h.grip && h.away && abs(k.f) < 0.5 && abs(k.u) < 0.2 && k.y > 0.02 && k.y < 0.21; h.restT = touch ? (h.restT || 0) + dt : 0; return h.restT > 0.05; }).some(Boolean) && L.v.distanceTo(F.v) < 6;
+        const step = this.autoTurn ? (() => { const k = over(F.head); if (swim) return this.offAge > 1.6 && hypot(k.f, k.u) < 0.72 && k.y < 1; if (hypot(k.f, k.u) > 1.3) this.left = true; return this.left && abs(k.f) < 0.42 && abs(k.u) < 0.3 && k.y < 1.1 && F.v.y < 0.5; })() : this.hands.map(h => { const k = over(h.pos), far = hypot(k.f, k.u); if (far > 0.65 || k.y > 0.235) h.away = true; const touch = h.valid && !h.grip && h.away && abs(k.f) < 0.5 && abs(k.u) < 0.2 && k.y > 0.02 && k.y < 0.21; h.restT = touch ? (h.restT || 0) + dt : 0; return h.restT > 0.05; }).some(Boolean) && L.v.distanceTo(F.v) < 6;
         if (step) { if (D.dot(this.flat) < 0) D.negate(); P.y += TUNE.wheel; this.left = false; W.copy(L.v).setY(0); if (this.autoTurn) W.addScaledVector(D, max(0, F.v.dot(D)) * 0.9); this.getOn(P.clone(), D.clone(), W.clone()); } }
     }
     if (this.off) { this.duckHits(dt); this.scoring(dt); } this.pose(dt);
@@ -161,10 +170,10 @@ export class Skater {
   // squeeze the grab button on the board to pick it up, carry it, throw it
   pickUp(dt) {
     for (const h of this.hands) {
-      if (h.carry && !h.grip) { h.carry = false; if (this.carry?.h === h) { const c = this.carry; this.carry = null; this.loose.asleep = false; this.loose.rest = 0; this.loose.age = 0; this.loose.v.copy(c.v).multiplyScalar(1.15); this.loose.w.copy(c.w); this.emit('throw', { hand: h, power: clamp(c.v.length() / 7, 0, 1) }); } }
+      const tk = this.carry?.h === h && this.carry.tucked; if (tk && h.grip && !h.trigger) this.carry.tucked = false; else if (h.carry && !h.grip && !tk) { h.carry = false; if (this.carry?.h === h) { const c = this.carry; this.carry = null; this.loose.asleep = false; this.loose.rest = 0; this.loose.age = 0; this.loose.v.copy(c.v).multiplyScalar(1.15); this.loose.w.copy(c.w); this.emit('throw', { hand: h, power: clamp(c.v.length() / 7, 0, 1) }); } }
       if (h.grip && !this.carry && !this.recall && !h.lock && !h.touch && h.valid) { this.toWorld(h.local, P); W.subVectors(P, this.loose.p).applyQuaternion(Q.copy(this.loose.q).invert()); if (abs(W.x) < 0.24 && abs(W.y) < 0.17 && abs(W.z) < 0.54) { h.carry = true; this.carry = { h, at: this.loose.p.clone().sub(P).applyQuaternion(Q.copy(h.quat).invert()), q: h.quat.clone().invert().multiply(this.loose.q), v: new Vector3(), w: new Vector3() }; this.emit('grab', { hand: h }); } }
     }
-    const c = this.carry; if (!c) return; const L = this.loose; this.toWorld(c.h.local, P); T.copy(c.at).applyQuaternion(c.h.quat).add(P); D.subVectors(T, L.p).divideScalar(dt); if (D.length() < 25) c.v.lerp(D, 1 - exp(-dt * 22)); L.p.copy(T); Q.copy(c.h.quat).multiply(c.q); const d = M4.copy(Q).multiply(B4.copy(L.q).invert()); if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w); const a = 2 * acos(clamp(d.w, -1, 1)), k = Math.sqrt(max(1e-9, 1 - d.w * d.w)); D.set(d.x, d.y, d.z).multiplyScalar(a / k / dt); if (D.length() < 60) c.w.lerp(D, 1 - exp(-dt * 22)); L.q.copy(Q); L.v.copy(c.v); L.w.copy(c.w); L.asleep = false;
+    const c = this.carry; if (!c) return; const L = this.loose; this.toWorld(c.h.local, P); const hq = c.tucked || c.ray ? (c.ray = true, E2_.copy(Y).multiply(c.h.quatR || c.h.quatL)) : c.h.quat; T.copy(c.at).applyQuaternion(hq).add(P); D.subVectors(T, L.p).divideScalar(dt); if (D.length() < 25) c.v.lerp(D, 1 - exp(-dt * 22)); L.p.copy(T); Q.copy(hq).multiply(c.q); const d = M4.copy(Q).multiply(B4.copy(L.q).invert()); if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w); const a = 2 * acos(clamp(d.w, -1, 1)), k = Math.sqrt(max(1e-9, 1 - d.w * d.w)); D.set(d.x, d.y, d.z).multiplyScalar(a / k / dt); if (D.length() < 60) c.w.lerp(D, 1 - exp(-dt * 22)); L.q.copy(Q); L.v.copy(c.v); L.w.copy(c.w); L.asleep = false;
   }
   // a real crash: you go one way, the board goes the other
   crash(why = 'land', hit = 3, n = UP) {
@@ -313,7 +322,7 @@ export class Skater {
   thrust(h, dt) {
     h.touch = this.grounded; if (h.pull == null || h.pull > 0.4) h.pushing = 0.15; if (!this.grounded) return;
     if (h.pushId !== h.push) { h.pushId = h.push; const v = this.speed; h.goal = min(TUNE.maxRoll, v + TUNE.kick - v * 0.16); this.emit('slap', { hand: h, power: 0.5 }); } if (h.pull != null) h.goal = h.pull > 0.4 ? min(TUNE.maxRoll, 1.4 * TUNE.kick / 3 * min(h.pull, 3.5) + TUNE.pushKeep * this.vel.length()) : 0;
-    h.n.copy(this.ground); const v = this.vel.length(), back = this.vel.dot(this.dir) < -0.2 ? -1 : 1;
+    h.n.copy(this.ground); const v = this.vel.length(), back = this.vel.dot(this.dir) < -0.2 ? -1 : 1; if (this.sea && (this.floating || back < 0)) { const a = this.vel.dot(this.dir); if (a < h.goal) this.vel.addScaledVector(this.dir, min(h.goal - a, (h.pull != null ? 30 : 14) * dt)); h.scrape = v; return; }      // a paddle stroke always pulls you the way the nose points
     D.copy(v > 0.25 ? this.vel : D.copy(this.dir).multiplyScalar(back)).normalize(); if (v < h.goal) this.vel.addScaledVector(D, min(h.goal - v, (h.pull != null ? 30 : 14) * dt));
     h.scrape = v;
   }
@@ -323,7 +332,7 @@ export class Skater {
     sweep.addScaledVector(this.ground, -sweep.dot(this.ground)); this.vel.addScaledVector(this.ground, -this.vel.dot(this.ground));
     const s = sweep.length(), v = this.vel.length();
     if (!this.autoTurn) {
-      const along = sweep.dot(this.dir), way = v > 0.6 ? sign(this.vel.dot(this.dir)) || 1 : sign(along) || 1, drive = along * way;
+      const along = sweep.dot(this.dir), way = v > 0.6 && !this.floating ? sign(this.vel.dot(this.dir)) || 1 : sign(along) || 1, drive = along * way;
       if (s > 0.4) { if (h.age < 0.02) return; if (drive > s * 0.25) { const goal = min(TUNE.maxRoll, TUNE.pushGain * (h.grip ? 1.25 : 1) * max(drive, s * 0.8) + TUNE.pushKeep * v); if (v < goal) this.vel.addScaledVector(this.dir, way * min(goal - v, 30 * dt)); h.pushing = 0.15; } else if (drive < -s * 0.4) this.slow(12 * dt); }
       else if (v > 0.3 && h.age > 0.25) this.slow(0.5 * dt);
       return;
@@ -410,7 +419,7 @@ export class Skater {
     if (!this.autoTurn) { this.rollGlued(v, dt); return; }
     // the board swings to face the way it rolls, nose or tail first
     this.dir.addScaledVector(this.ground, -this.dir.dot(this.ground)); if (this.dir.lengthSq() < 1e-4) this.dir.copy(this.vel); this.dir.normalize();
-    if (this.sea && this.caught < 0.6) this.followYaw(dt); else if (v > 0.25) {      // a board that floats keeps pointing where you put it
+    if (this.floating) this.followYaw(dt); else if (v > 0.25) {      // a board that floats keeps pointing where you put it
       D.copy(this.vel).divideScalar(v); D.multiplyScalar(D.dot(this.dir) < -0.05 ? -1 : 1); const a = acos(clamp(D.dot(this.dir), -1, 1));
       if (a > 1e-3) { X.crossVectors(this.dir, D); if (X.lengthSq() < 1e-8) X.copy(this.ground); this.dir.applyAxisAngle(X.normalize(), min(a, (4 + a * 9) * dt)); }
       if (this.autoTurn) this.followYaw(dt);
@@ -418,11 +427,11 @@ export class Skater {
   }
   // in the headset the wheels go where the board points, and the board points where you look. Your view is only ever turned by you
   rollGlued(v, dt) {
-    this.dir.addScaledVector(this.ground, -this.dir.dot(this.ground)); if (this.dir.lengthSq() < 1e-4) this.dir.copy(this.vel); this.dir.normalize(); if (this.sea && this.caught < 0.6 || v < 0.25) return;
+    this.dir.addScaledVector(this.ground, -this.dir.dot(this.ground)); if (this.dir.lengthSq() < 1e-4) this.dir.copy(this.vel); this.dir.normalize(); if (this.floating || v < 0.25) return;
     D.copy(this.dir).multiplyScalar(this.vel.dot(this.dir) < 0 ? -1 : 1); const a = acos(clamp(D.dot(this.vel) / v, -1, 1)); if (a > 1e-3) this.bend(D, (5 + 9 * a) * dt); if (a > 0.5) this.slow(2.5 * a * dt);
   }
   followYaw(dt) {
-    const q = this.sea && !(this.caught > 0.5) ? this.dir : this.vel, flat = hypot(q.x, q.z), a = flat < 0.8 ? 0 : wrap(atan2(-q.x, -q.z) - this.yaw);      // in the water you look where the board points, also when foam shoves you back
+    const q = this.floating || this.sea && this.caught < 0.5 && this.speed < 1 ? this.dir : this.vel, flat = hypot(q.x, q.z), a = flat < 0.8 ? 0 : wrap(atan2(-q.x, -q.z) - this.yaw);      // in the water you look where the board points, also when foam shoves you back
     this.driftV = (this.driftV || 0) + (clamp(a * 6, -3.6, 3.6) * clamp(flat / 2, 0, 1) - (this.driftV || 0)) * (1 - exp(-dt * 14)); this.yaw = wrap(this.yaw + this.driftV * dt);
   }
   land(hit) {
@@ -627,7 +636,7 @@ export class Skater {
     const k3 = this.tilt3; if (!this.autoTurn) { this.wobble = max(0, this.wobble - dt); if (!this.grounded) Bq.multiply(Q.setFromAxisAngle(XX, k3.p)).multiply(Q.setFromAxisAngle(ZZ, k3.r)); }
     // on the ground the wheels stay down and only the deck leans over them
     this.deckLean = (this.deckLean || 0) + ((this.grounded ? clamp((this.autoTurn ? 0 : k3.r * 0.45) - this.steer * 0.12 * clamp(v / 3, 0, 1) + (this.slide ? this.slide * 0.1 : 0) + sin((this.wobble || 0) * 40) * (this.wobble || 0) * 0.3, -0.2, 0.2) : 0) - (this.deckLean || 0)) * k(22);
-    const p = this.boardP.copy(this.pos).addScaledVector(up, this.vLift + this.tuck - TUNE.wheel); if (!this.autoTurn) p.add(this.heldW); if (abs(this.vSlide) > 0.001) p.addScaledVector(D.set(0, 0, -1).applyQuaternion(Bq), this.vSlide);
+    const p = this.boardP.copy(this.pos).addScaledVector(up, this.vLift + this.tuck - TUNE.wheel - this.sink); if (!this.autoTurn) p.add(this.heldW); if (abs(this.vSlide) > 0.001) p.addScaledVector(D.set(0, 0, -1).applyQuaternion(Bq), this.vSlide);
     if (this.grounded && !this.manual && !this.bail) { // find the ground under each pair of wheels and stand the board on it
       const n = T.set(0, 1, 0).applyQuaternion(Bq), way = W.set(0, 0, -1).applyQuaternion(Bq), at = s => { P.copy(p).addScaledVector(way, s * 0.245).addScaledVector(n, 0.07); let m = 0; for (let i = 0; i < 3; i++) { const d = sdf(P.x, P.y, P.z) - 0.07; P.addScaledVector(n, -d); m -= d; } return clamp(m, -0.09, 0.09); }, a = at(1), c = at(-1);
       Bq.multiply(Q.setFromAxisAngle(XX, atan2(a - c, 0.49))); p.addScaledVector(n, (a + c) / 2);
@@ -637,7 +646,7 @@ export class Skater {
     D.set(0, 1, 0).applyQuaternion(Bq);
     this.hands.forEach((h, i) => {
       const hold = h.on || h.holding, was = h.mix; h.mix = clamp(h.mix + (hold ? 7.5 : -7.5) * (dt || 1), 0, 1); const e = smooth(h.mix);
-      let f = h.slot[0], u = h.slot[1], y = TUNE.deck + 0.012; if (h.holding && b && this.autoTurn) { f = b.def[2]; u = b.def[1] === 2 ? h.side * b.def[3] : b.def[3]; y = TUNE.deck - 0.012 * (abs(u) > 0.1 ? 1 : 0); h.slot = [f, u]; }
+      let f = h.slot[0], u = h.slot[1], y = TUNE.deck + 0.012; if (h.holding && b && this.autoTurn) { f = b.def[2]; u = b.def[1] === 2 ? h.side * b.def[3] : b.def[3]; y = TUNE.deck - 0.012 * (abs(u) > 0.1 ? 1 : 0); h.slot = [f, u]; } else if (this.boogie) { f = 0.2 + f * 0.4; u = h.side * 0.165; }      // one hand on each side of its nose
       y += max(0, abs(f) - 0.27) ** 2 * 2.2 + max(0, abs(f) - 0.27) * 0.12; C.set(u - sin(this.deckLean) * (y - 0.05), y + sin(this.deckLean) * u, -f).applyQuaternion(Bq).add(p); h.show.copy(h.pos).lerp(C, e); if (was === 1 && h.mix === 1) h.show.copy(C);
       h.up.copy(h.touch || h.pushing > 0.05 ? h.n : UP).lerp(D, e).normalize(); h.flat = max(e, h.touch || h.pushing > 0.05 ? 1 : 0);
     });
@@ -647,5 +656,5 @@ const poseOff = function (dt) {
   if (this.loose) { this.loose.origin(this.boardP); this.boardQ.copy(this.loose.q); this.baseQ.copy(this.loose.q); }
   for (const h of this.hands) { h.mix = clamp(h.mix - 9 * dt, 0, 1); h.show.copy(h.pos); const on = h.touch || h.lock; h.up.copy(on ? h.n : UP); h.flat = clamp((h.flat || 0) + (on ? 12 : -8) * dt, 0, 1); if (h.carry) { h.flat = 0; } }
 }; Skater.prototype.poseOff = poseOff;
-const mix = (a, b, t) => a + (b - a) * t, smooth2 = t => t * 0.55 + smooth(t) * 0.45, ANG = [0, 0, 0], XX = new Vector3(1, 0, 0), ZZ = new Vector3(0, 0, 1), M = new Matrix4(), Q = new Quaternion(), Y = new Quaternion(), M4 = new Quaternion(), B4 = new Quaternion();
+const mix = (a, b, t) => a + (b - a) * t, smooth2 = t => t * 0.55 + smooth(t) * 0.45, ANG = [0, 0, 0], XX = new Vector3(1, 0, 0), ZZ = new Vector3(0, 0, 1), M = new Matrix4(), Q = new Quaternion(), Y = new Quaternion(), M4 = new Quaternion(), B4 = new Quaternion(), E2_ = new Quaternion();
 const [A, B, C, D, D2, E1, F1, N, P, S, T, W, X, HOLD] = Array.from({ length: 14 }, () => new Vector3());

@@ -2,9 +2,9 @@
 // world.js draws the very same list and tools/art bakes light into it, so what you
 // see is exactly what you ride and climb.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { courseD, RAILS2 } from './course.js?v=23';
-import { seaD, WEST, SEA } from './wave.js?v=23';
-import { placed, placedD, hillD, RAILS3, EAST } from './hill.js?v=23';
+import { courseD, RAILS2 } from './course.js?v=24';
+import { seaD, shoreD, WEST, SEA } from './wave.js?v=24';
+import { placed, placedD, hillD, RAILS3, EAST } from './hill.js?v=24';
 
 export const AREA = { x0: -24, x1: 66, z0: -17, z1: 51 };
 const { sqrt, abs, min, max, hypot, sin, cos, PI, floor } = Math;
@@ -148,7 +148,7 @@ function solid(x, y, z) {
   if (placed.n) d = min(d, placedD(x, y, z)); return min(d, REACH);
 }
 const NORTH = -40;                 // beyond this lies the obstacle course
-export const sdf = (x, y, z) => SEA.on || x < WEST ? seaD(x, y, z) : x > EAST ? hillD(x, y, z) : z < NORTH ? courseD(x, y, z) : min(solid(x, y, z), x - AREA.x0, AREA.x1 - x, z - AREA.z0, AREA.z1 - z);      // the edge of the park is a wall you can bump into
+export const sdf = (x, y, z) => SEA.on || x < WEST ? SEA.beach ? shoreD(x, y, z) : seaD(x, y, z) : x > EAST ? hillD(x, y, z) : z < NORTH ? courseD(x, y, z) : min(solid(x, y, z), x - AREA.x0, AREA.x1 - x, z - AREA.z0, AREA.z1 - z);      // the edge of the park is a wall you can bump into
 
 // ================================================================ things you can grind
 function rim(q) {
