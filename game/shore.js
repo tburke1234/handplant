@@ -1,8 +1,8 @@
 // The beach of the boogie board game: sand down to the bottom of the sea, dunes with grass and palms, and what people have left on the sand.
 // It is built once. The shape of the ground is the same sum as in wave.js, so what you see is what you walk on.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, tint, box, rod, ball } from './geo.js?v=25';
-import { SEA, PROPS, START_X, rise, cusp } from './wave.js?v=25';
+import { INK, merge, tint, box, rod, ball } from './geo.js?v=26';
+import { SEA, PROPS, START_X, rise, cusp } from './wave.js?v=26';
 const V = THREE.Vector3, { sin, cos, max, min, abs, sqrt, PI, round } = Math, V3 = (x, y, z) => new V(x, y, z);
 const BOARDS = [[INK.aqua, INK.cream, INK.coral], [INK.mustard, INK.coral, INK.cream], ['#ee7aa0', INK.teal, INK.cream]];
 

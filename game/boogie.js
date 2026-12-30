@@ -2,8 +2,8 @@
 // step on to skim, standing up. Or wade out, turn round, lie on it and let the white water carry you back up the beach.
 // The waves here are not the surfing ones: they are little, close together, and they come down close to the sand.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { TUNE } from './skater.js?v=25';
-import { WAVES, SEA, PROPS, START_X, FLOW, SHALLOW, reframe, quick, wave, at, far, slice, level, bedAt } from './wave.js?v=25';
+import { TUNE } from './skater.js?v=26';
+import { WAVES, SEA, PROPS, START_X, FLOW, SHALLOW, reframe, quick, wave, at, far, slice, level, bedAt } from './wave.js?v=26';
 const { min, max, abs, hypot, sign, random, sin, cos, exp, round, floor } = Math, clamp = (v, a, b) => max(a, min(b, v)), soft = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t, V = () => new Vector3(), P = V(), D = V(), K = {};
 const num = n => round(n).toLocaleString('en');
 // sizes: mostly friendly, now and then one to wait for

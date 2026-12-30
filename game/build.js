@@ -1,8 +1,8 @@
 // The sandbox: things you put down yourself, on the mountain or in the park. Only the solid things
 // live here; built.js draws them. They are kept between visits, and leave when another game starts.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { ramp, addSolid, dropSolid, placed, snowY, midX, wide, downAt, TRUNKS, KICKS, RAILS3, LONG } from './hill.js?v=25';
-import { addRail, dropRail, sdf, poolD, AREA } from './park.js?v=25';
+import { ramp, addSolid, dropSolid, placed, snowY, midX, wide, downAt, TRUNKS, KICKS, RAILS3, LONG } from './hill.js?v=26';
+import { addRail, dropRail, sdf, poolD, AREA } from './park.js?v=26';
 const { sin, cos, max, min, abs, hypot, atan2, PI } = Math, clamp = (v, a, b) => max(a, min(b, v));
 export const PIECES = {
   kicker: { name: 'Kicker', brief: 'A jump', len: 6.5, w: 4.6, high: 1.15, land: 11 },

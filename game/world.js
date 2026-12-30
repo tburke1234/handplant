@@ -1,7 +1,7 @@
 // Every surface of the park, drawn from the same list of shapes the board rides on.
 // Runs in the browser at start-up, and in node when tools/art bakes the light.
 import { Vector3, Vector2, ShapeUtils } from '../vendor/three.module.min.js';
-import { KIND, AREA, SHAPES, POOLS, WALLS, JUNGLE, TREES, LEAVES, HOUSES, TOWER, smooth, sdf } from './park.js?v=25';
+import { KIND, AREA, SHAPES, POOLS, WALLS, JUNGLE, TREES, LEAVES, HOUSES, TOWER, smooth, sdf } from './park.js?v=26';
 const { sin, cos, abs, min, max, sqrt, PI, hypot, ceil } = Math;
 
 // kinds: 0 floor, 1 plain concrete, 2 pool, 3 ramp face (stripes), 4 painted blocks, 5 foliage, 6 sand, 7 glowing, 8 bark, 9 planks, 10 rock, 11 jungle ground

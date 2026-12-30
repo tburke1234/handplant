@@ -1,16 +1,16 @@
 // The games: tag, battles and the points race. Only the rules live here; stage.js draws them.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { sdf } from './park.js?v=25';
-import { Bot } from './bot.js?v=25';
-import { POINTS, FINISH, WALL, hitBy } from './course.js?v=25';
-import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=25';
-import { TUNE } from './skater.js?v=25';
-import { ARMS, KINDS, paceOf } from './arms.js?v=25';
-import { Builder, PIECES, MOST } from './build.js?v=25';
-import { Balls } from './balls.js?v=25';
-import { SEA, WAVES, ride } from './wave.js?v=25'; import { surfing } from './surf.js?v=25'; import { boogie } from './boogie.js?v=25';
-import { WALK } from './foot.js?v=25';
-import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=25';
+import { sdf } from './park.js?v=26';
+import { Bot } from './bot.js?v=26';
+import { POINTS, FINISH, WALL, hitBy } from './course.js?v=26';
+import { snowY, midX, downAt, wide, BOOSTS, FINISH2 } from './hill.js?v=26';
+import { TUNE } from './skater.js?v=26';
+import { ARMS, KINDS, paceOf } from './arms.js?v=26';
+import { Builder, PIECES, MOST } from './build.js?v=26';
+import { Balls } from './balls.js?v=26';
+import { SEA, WAVES, ride } from './wave.js?v=26'; import { surfing } from './surf.js?v=26'; import { boogie } from './boogie.js?v=26';
+import { WALK } from './foot.js?v=26';
+import { grid, random as openCell, nearest, cx, cz } from './nav.js?v=26';
 const { min, max, abs, hypot, random, atan2, ceil, floor, PI } = Math, clamp = (v, a, b) => max(a, min(b, v)), V = () => new Vector3(), UP = new Vector3(0, 1, 0), bell = () => (random() + random() + random() - 1.5) / 1.5;
 export const GAMES = {
   free: { name: 'Free skate', what: 'The whole park to yourself. Find every trick.', brief: 'The whole park to yourself' },

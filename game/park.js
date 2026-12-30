@@ -2,9 +2,9 @@
 // world.js draws the very same list and tools/art bakes light into it, so what you
 // see is exactly what you ride and climb.
 import { Vector3 } from '../vendor/three.module.min.js';
-import { courseD, RAILS2 } from './course.js?v=25';
-import { seaD, shoreD, WEST, SEA } from './wave.js?v=25';
-import { placed, placedD, hillD, RAILS3, EAST } from './hill.js?v=25';
+import { courseD, RAILS2 } from './course.js?v=26';
+import { seaD, shoreD, WEST, SEA } from './wave.js?v=26';
+import { placed, placedD, hillD, RAILS3, EAST } from './hill.js?v=26';
 
 export const AREA = { x0: -24, x1: 66, z0: -17, z1: 51 };
 const { sqrt, abs, min, max, hypot, sin, cos, PI, floor } = Math;
