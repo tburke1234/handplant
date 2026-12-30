@@ -1,6 +1,6 @@
 // What the things you put down look like, on snow or in the park. build.js holds them as solid things.
 import * as THREE from '../vendor/three.module.min.js';
-import { INK, merge, tint, rod, ball } from './geo.js?v=21';
+import { INK, merge, tint, rod, ball } from './geo.js?v=22';
 const V = THREE.Vector3, UP = new V(0, 1, 0), { min, max, sin, cos, PI } = Math, P = (a, b, c) => new V(a, b, c), bare = g => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; };
 const SIGN = { kicker: INK.mustard, big: INK.coral, rail: INK.aqua, rainbow: '#d8567e', boost: INK.mustard, tramp: INK.aqua };
 // flat shapes laid on the ground: points are across and ahead of where the piece starts

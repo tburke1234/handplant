@@ -1,6 +1,6 @@
 // The logo: a skateboard flips over and turns out to be a duck. It plays once on the way into the game, on a screen and in the headset.
 import * as THREE from '../vendor/three.module.min.js';
-import { drawLogo, LAST } from './logo.js?v=21';
+import { drawLogo, LAST } from './logo.js?v=22';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), { exp, sin, min, PI } = Math, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // it springs in, turns over in one second, then stays for three and bops
 export const WAIT = 0.35, FLIP = 1, LAND = WAIT + FLIP, END = LAND + 3, OUT = 0.45, NOTES = [WAIT, WAIT + FLIP / 2, LAND], QUACKS = [LAND + 0.7, LAND + 1.9], BOP = 0.6;
@@ -8,7 +8,7 @@ export const WAIT = 0.35, FLIP = 1, LAND = WAIT + FLIP, END = LAND + 3, OUT = 0.
 export function pose(t) {
   const o = { u: calm ? LAST : clamp((t - WAIT) / FLIP, 0, 1) * LAST, x: 1, y: 1, up: 0, tilt: 0 }; if (calm) return o; const a = min(1, t / 0.3), k = 1 - (1 - a) ** 3 * (1 - 2.2 * a); let s = 0;
   { const b = clamp((t - WAIT) / FLIP, 0, 1); o.up = 0.4 * b * (1 - b); } { const u = t - LAND; if (u > 0) { s -= 0.10 * exp(-u * 5) * sin(u * 13); const w = clamp((u - 0.25) / 0.6, 0, 1) * clamp((END - t) / 0.3, 0, 1); s += 0.022 * w * sin(u * PI * 2 / BOP); o.tilt = 0.035 * w * sin(u * PI / BOP); o.up += 0.012 * w * (1 - Math.cos(u * PI * 2 / BOP)); } }      // a small squash as it lands, then a gentle bop, left and right
-  for (const q of QUACKS) { const u = t - q; if (u > 0 && u < 0.5) s += 0.07 * sin(min(1, u / 0.28) * PI); } o.x = k * (1 - s * 0.7); o.y = k * (1 + s); return o;       // it stretches up to quack
+  for (const q of QUACKS) { const u = t - q; if (u > 0 && u < 0.5) s += 0.08 * sin(min(1, u / 0.42) * PI); } o.x = k * (1 - s * 0.7); o.y = k * (1 + s); return o;       // it stretches up to quack
 }
 export class Intro {
   constructor(rig, eye, renderer) {
@@ -32,7 +32,7 @@ export class Intro {
     if (this.t < 0) return false; this.t += dt; if (this.xr) { // straight ahead of you, turning slowly along if you look away. Any button goes on
       const yaw = Math.atan2(2 * (head.q.w * head.q.y + head.q.x * head.q.z), 1 - 2 * (head.q.y ** 2 + head.q.x ** 2)), d = Math.atan2(sin(yaw - this.hold.rotation.y), Math.cos(yaw - this.hold.rotation.y)); this.hold.rotation.y += d * (this.placed ? min(1, dt * 1.6) : 1); this.hold.position.set(head.p.x, head.p.y - 0.05, head.p.z); this.placed = true;
       const s = this.renderer.xr.getSession(), hit = [...s?.inputSources || []].some(i => i.gamepad?.buttons.some((b, n) => n !== 2 && b.pressed)); if (!hit) this.free = true; else if (this.free && this.t > 0.35) this.t = Math.max(this.t, END); }
-    if (this.t < END) { while (this.n < NOTES.length && this.t >= NOTES[this.n]) this.sound?.event({ type: 'logo', n: this.n++ }); while (this.said < QUACKS.length && this.t >= QUACKS[this.said]) this.sound?.event({ type: 'quack', power: this.said++ ? 0.75 : 1 }); }
+    if (this.t < END) { while (this.n < NOTES.length && this.t >= NOTES[this.n]) this.sound?.event({ type: 'logo', n: this.n++ }); while (this.said < QUACKS.length && this.t >= QUACKS[this.said]) this.sound?.event({ type: 'quack', power: this.said ? 0.8 : 1, n: this.said++ }); }
     if (this.t >= END + OUT) { this.stop(); return false; } this.show(this.t); this.on = this.t < END; return this.on;
   }
 }

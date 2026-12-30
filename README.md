@@ -90,3 +90,12 @@ the screen version, `tools/test-games.mjs keys|touch|xr` starts every
 game, `tools/test-battle.mjs keys|touch|xr` tries the weapons,
 `tools/test-waves.mjs keys|touch|xr` goes surfing, and
 `tools/test-build.mjs keys|touch|xr` builds in the sandbox. Those need Playwright, the `iwer` package and a local server on port 8080.
+
+## Sounds
+
+The duck is a real one: a mallard recorded by Jonathon Jongsma in Powderhorn Park,
+Minneapolis ([xeno-canto 62258](https://xeno-canto.org/62258), from
+[Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Anas_platyrhynchos_-_Mallard_-_XC62258.ogg)),
+under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). `assets/quack.mp3` is
+that recording cut into its four quacks and made louder, and is shared under the same licence.
+Every other sound is made by the game as it plays.
