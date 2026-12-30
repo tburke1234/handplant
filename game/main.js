@@ -1,25 +1,26 @@
 // Handplant: glue between the park, the rider and whoever is playing.
 import * as THREE from '../vendor/three.module.min.js';
-import { buildScene } from './scene.js?v=20';
-import { INK } from './geo.js?v=20';
-import { Skater, ahead } from './skater.js?v=20';
-import { Driver } from './driver.js?v=20';
-import { Avatar } from './avatar.js?v=20';
-import { Hud } from './hud.js?v=20';
-import { Post } from './post.js?v=20';
-import { SEA, WAVES, slice, level } from './wave.js?v=20';
-import { Sound } from './audio.js?v=20';
-import { Demo } from './demo.js?v=20';
-import { Burn } from './burn.js?v=20';
-import { Modes, GAMES } from './modes.js?v=20';
-import { PIECES } from './build.js?v=20';
-import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=20';
-import { BLADE } from './weapons.js?v=20';
-import { Stage } from './stage.js?v=20';
-import { sdf } from './park.js?v=20';
-import { SELF } from './avatar.js?v=20';
-import { SPAWN } from './park.js?v=20';
-import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=20';
+import { buildScene } from './scene.js?v=21';
+import { INK } from './geo.js?v=21';
+import { Skater, ahead } from './skater.js?v=21';
+import { Driver } from './driver.js?v=21';
+import { Avatar } from './avatar.js?v=21';
+import { Hud } from './hud.js?v=21';
+import { Post } from './post.js?v=21';
+import { SEA, WAVES, slice, level } from './wave.js?v=21';
+import { Sound } from './audio.js?v=21';
+import { Demo } from './demo.js?v=21';
+import { Intro } from './intro.js?v=21';
+import { Burn } from './burn.js?v=21';
+import { Modes, GAMES } from './modes.js?v=21';
+import { PIECES } from './build.js?v=21';
+import { ARMS, KINDS, DRAW, paceOf } from './arms.js?v=21';
+import { BLADE } from './weapons.js?v=21';
+import { Stage } from './stage.js?v=21';
+import { sdf } from './park.js?v=21';
+import { SELF } from './avatar.js?v=21';
+import { SPAWN } from './park.js?v=21';
+import { BOOK, TOTAL, flipFor, octant } from './tricks.js?v=21';
 
 let coarse = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), headset = /Quest|Pico|OculusBrowser|Wolvic/i.test(navigator.userAgent), still = location.hash.startsWith('#still');
@@ -34,6 +35,7 @@ const rig = new THREE.Group(), eye = new THREE.PerspectiveCamera(82, 1, 0.04, 70
 const skater = new Skater(), driver = new Driver(skater), hud = new Hud(scene, park.board), ducks = park.ducks(skater.ducks.length), demo = new Demo(skater, driver);
 hud.float.position.set(0, -0.16, -2.2); const talk = new THREE.Group(); talk.add(hud.float); rig.add(talk);
 
+const intro = /^#(still|quick)/.test(location.hash) ? null : new Intro(rig, eye, renderer);        // #quick goes straight in: the checks use it
 // a gentle tunnel that closes in at speed, for comfort in the headset
 const vignette = new THREE.Mesh(new THREE.RingGeometry(0.1, 1.6, 48), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 p;uniform float k;void main(){float r=length(p);gl_FragColor=vec4(.05,.04,.10,smoothstep(.36-.1*k,.54-.1*k,r)*k);}' }));
 vignette.position.z = -0.3; vignette.renderOrder = 30; vignette.visible = false; eye.add(vignette);
@@ -163,7 +165,7 @@ function readHeadset(frame, dt) {
     } else { const g = src.gamepad, b = g?.buttons || []; h.pull = (b[0]?.value || 0) > (h.pull ? 0.3 : 0.5); h.squeeze = (b[1]?.value || 0) > (h.squeeze ? 0.45 : 0.8); h.trigger = h.pull; h.grip = h.squeeze; const a = g?.axes || []; h.stick = a.length > 3 ? [a[2], a[3]] : [a[0] || 0, a[1] || 0]; h.low = !!b[4]?.pressed; h.high = !!b[5]?.pressed; h.click = !!b[3]?.pressed; }
   }
   const press = (k, on) => { const was = xr.btn[k]; xr.btn[k] = on; return on && !was; }, [L, R] = xr.hands;
-  xr.settle += dt; if (xr.settle > 0.4 && !xr.ready) { xr.ready = true; stand(true); begin(pick); }
+  xr.settle += dt; if (xr.settle > 0.4 && !xr.ready) { xr.ready = true; stand(true); begin(pick); intro?.start(true, sound); }
   const board = press('high', L.high || R.high); const swap = press('swap', L.low && !!modes.you.weapon && xr.list == null); let jump = press('low', R.low || L.low && !modes.you.weapon); if (swap) arm(KINDS[(KINDS.indexOf(modes.you.weapon) + 1) % 3]); if (press('click', R.click)) { if (modes.on) modes.respawn(); else { skater.reset(); stand(true); } }
   // click the left stick for the list of games
   const pull = press('pull', L.trigger || R.trigger); if (press('list', L.click)) { if (xr.list == null) { xr.building = modes.game === 'sandbox'; xr.list = xr.building ? xr.piece || 0 : GAME_IDS.indexOf(modes.game); } else xr.list = null; if (step === 5) step = 6; } const ids = xr.building ? BUILD_IDS : GAME_IDS;
@@ -227,7 +229,7 @@ async function enterVR() {
     session.addEventListener('end', () => { setMode('menu'); $('vr').disabled = false; }); renderer.xr.setFoveation(0.6);
     try { await renderer.xr.setSession(session); } catch (e) { // this browser says it has the newer layers screen but refuses it: use the classic one
       const L = window.XRWebGLBinding?.prototype; if (!L || !('createProjectionLayer' in L)) throw e; delete L.createProjectionLayer; await renderer.xr.setSession(session); }
-    xr.settle = 0; xr.ready = false; setMode('xr');
+    xr.settle = 0; xr.ready = false; setMode('xr'); intro?.cover();
     try { const r = session.supportedFrameRates; if (r?.length && session.updateTargetFrameRate) session.updateTargetFrameRate([...r].includes(72) ? 72 : r[0])?.catch?.(() => {}); } catch { /* keep the default */ }      // never wait for this: some headsets answer only once frames flow
   } catch (err) { $('vr').disabled = false; note(err?.name === 'SecurityError' || err?.name === 'NotAllowedError' ? 'The browser blocked VR on this page. Open the game in its own tab, then try again.' : 'VR didn\u2019t start. Check the headset is on and awake, then try again.'); }
 }
@@ -279,10 +281,11 @@ jump.addEventListener('pointermove', e => { if (e.pointerId !== pad.id) return; 
 for (const k of ['pointerup', 'pointercancel']) jump.addEventListener(k, e => { if (e.pointerId !== pad.id) return; pad.id = null; driver.aim = [0, 0]; jump.classList.remove('on'); if (driver.charge) act.pop(false); else if (!pad.used && !skater.supported && skater.flip) driver.flick(skater.flip.kind); });
 for (const b of document.querySelectorAll('[data-act]')) { const f = act[b.dataset.act], hold = /grab|loose|hang|shoot/.test(b.dataset.act), d = () => coarse ? [Math.round(stick.x), Math.round(stick.y)] : [0, 0]; b.addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'play') { f(true, d()); b.classList.add('on'); } }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => { b.classList.remove('on'); if (mode === 'play' && hold) f(false); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
 function mute() { muted = !muted; store.set('mute', muted ? '1' : '0'); if (sound) sound.out.gain.value = muted ? 0 : 0.9; $('mute').textContent = muted ? 'Sound off' : 'Sound on'; } $('mute').onclick = mute; $('mute').textContent = muted ? 'Sound off' : 'Sound on';
-$('play').onclick = () => { wake(); setMode('play'); if (!coarse) lock(); }; $('vr').onclick = enterVR; $('quit').onclick = () => setMode('menu');
+$('play').onclick = () => { wake(); setMode('play'); intro?.start(false, sound); if (!coarse) lock(); }; $('vr').onclick = enterVR; $('quit').onclick = () => setMode('menu');
 document.addEventListener('visibilitychange', () => { if (sound) document.hidden && mode !== 'xr' ? sound.c.suspend() : mode !== 'menu' && sound.c.resume(); });
 
 function setMode(m) {
+  intro?.stop();
   mode = m; avatar.own = m === 'menu' ? 0 : 1; SELF.uOwn.value = m === 'xr' ? 0.2 : m === 'play' ? 0.2 : 0; if (m !== 'play' && document.pointerLockElement) document.exitPointerLock(); document.body.dataset.mode = m; keys.clear(); flick = null; driver.clear(); openBook(false); skater.tilt = m === 'xr' ? 0.25 : 0.22;
   if (m === 'menu') { skater.back = 0; demo.i = -1; demo.next(); if (sound) sound.c.suspend(); } else { skater.score = 0; skater.autoTurn = m === 'play'; skater.back = m === 'play' ? 0.5 : 0; skater.reset(); if (m === 'play') { driver.input.head.p.set(0, 1.5, 0); skater.calibrate(driver.input.head.p); } freshDucks(); step = 0; pushes = 0; turnT = 0; }
   modes.stop(); document.body.dataset.game = 'free'; firing = false; xr.list = null; if (m === 'play') begin(pick);
@@ -308,6 +311,7 @@ function pace(ms, dt) { if (mode === 'xr' || still || mode === 'xr' || document.
 
 let clock = 0;
 export function tick(dt, frame) {
+  if (intro && intro.t >= 0) { const ref = frame && renderer.xr.getReferenceSpace(), v = ref && frame.getViewerPose(ref); if (v) { xr.head.p.copy(v.transform.position); xr.head.q.copy(v.transform.orientation); } if (intro.update(dt, xr.head)) { for (const h of xr.hands) h.spent = true; for (const k of ['low', 'high', 'swap', 'click', 'pull', 'list']) xr.btn[k] = true; return; } }      // the game waits for the logo
   { // in the headset, aiming in the air slows everything down for a moment
     const y = modes.you, want = mode === 'xr' && y.weapon && !skater.off && !skater.supported && skater.airT > 0.08 && slowT2 > 0 && (y.draw > 0.2 || xr.hands.some(h => h.pull)); if (want) slowT2 -= dt; else if (skater.supported) slowT2 = 1.6; slow = damp(slow, want ? 0.4 : 1, 12, dt); if (slow < 0.985) dt *= slow; }
   clock += dt;
@@ -330,7 +334,7 @@ export const activeCamera = () => mode === 'menu' ? cam : eye;
 export function draw() { const c = activeCamera(); if (renderer.xr.isPresenting) { renderer.render(scene, eye); return; }      // three.js has already picked the headset's own screen: never switch away from it here
   post.render(scene, c); }
 let last = 0; const loop = (t, frame) => { const ms = last ? t - last : 16.7, dt = Math.min(0.05, ms / 1000); last = t; if (dt <= 0) return; tick(dt, frame); pace(ms, dt); draw(); };
-export const game = { THREE, scene, renderer, rig, eye, cam, skater, driver, demo, avatar, hud, park, burn, modes, stage, choose, begin, use, post, tick, draw, setMode, Avatar, xr, vignette, act, found, get mode() { return mode; }, get sound() { return sound; } };
+export const game = { THREE, scene, renderer, rig, eye, cam, skater, driver, demo, avatar, hud, park, burn, modes, stage, intro, choose, begin, use, post, tick, draw, setMode, Avatar, xr, vignette, act, found, get mode() { return mode; }, get sound() { return sound; } };
 
 // ---------------------------------------------------------------- start
 Promise.all(['40px Shrikhand', '600 40px Outfit'].map(f => document.fonts?.load(f))).then(() => { hud.last = ''; hud.paint(); park.lettering(); avatar.board.repaint(); }).catch(() => {});

@@ -7,7 +7,8 @@
 <meta name="claude:search" content="Handplant is a VR skateboarding game played in the browser. You have a head, a body and two long arms, and you stand on the skateboard with your hands. Reach one hand down to push the ground, stamp to jump, flick to flip, and land 80 tricks around a clean concrete park by the sea at sunset. Works in a VR headset, or on a computer or phone with keyboard or touch.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#1b2036">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect y='12' x='2' width='28' height='7' rx='3.5' fill='%23f0553a'/><circle cx='9' cy='23' r='4' fill='%23f5b02e'/><circle cx='23' cy='23' r='4' fill='%23f5b02e'/></svg>">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Shrikhand&display=swap">
 <style>
@@ -27,6 +28,13 @@ main,#play-ui{position:fixed;inset:0;display:none}
 
 main{flex-direction:column;justify-content:flex-end;padding:20px clamp(18px,4vw,56px) max(clamp(18px,3.2vw,38px),env(safe-area-inset-bottom));background:linear-gradient(to top,rgb(27 32 54/.95) 0,rgb(27 32 54/.84) 32%,rgb(27 32 54/0) 70%)}
 h1{font:400 clamp(56px,10vw,128px)/.9 Shrikhand,"Cooper Black",serif;margin:0 0 .12em -.03em;text-shadow:0 .035em 0 var(--coral)}
+#name{display:flex;align-items:center;gap:clamp(10px,1.6vw,22px);margin-bottom:10px}
+#name img{flex:none;width:clamp(68px,11vw,136px);height:auto;transform-origin:50% 90%}
+#name h1{margin-bottom:0}
+body:not(.ready) #name img{animation:bop .7s ease-in-out infinite alternate}
+@keyframes bop{from{transform:scale(1.05,.93) rotate(-3deg)}to{transform:scale(.97,1.05) rotate(3deg)}}
+#intro{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:var(--night);touch-action:none}
+#intro canvas{position:static;width:min(62vmin,560px);height:min(62vmin,560px);opacity:1;transition:none;transform-origin:50% 92%;will-change:transform}
 main p{margin:0;max-width:31em}
 .cta{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0 10px}
 .cta button{min-height:54px;padding:0 28px;border-radius:27px;font-weight:700;font-size:19px;background:var(--coral);color:#2b0b04}
@@ -104,15 +112,16 @@ body:not([data-game=free]) :is(#score,#found,#duckn){display:none}
 #list li.got::before{content:"✓ ";color:var(--coral)}
 @media(max-width:820px){dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}#top .r{max-width:190px}}
 @media(max-width:820px) and (max-height:760px),(max-height:480px){dl{display:none}h1{font-size:56px}#shout{top:8%}}
+@media(max-height:480px){#name{gap:12px;margin-bottom:2px}#name img{width:56px}h1{font-size:44px}main>p:not([id]){display:none}main{background:linear-gradient(to top,rgb(27 32 54/.95) 0,rgb(27 32 54/.8) 60%,rgb(27 32 54/.15) 100%);padding-top:10px;padding-bottom:max(14px,env(safe-area-inset-bottom))}#games{margin:8px 0 6px;gap:7px}#games button{min-height:42px;padding:0 15px}.cta{margin:8px 0 6px}.cta button{min-height:48px}}
 @media(max-height:480px){[data-input=touch] #build{position:absolute;left:192px;top:0;margin:0;max-width:calc(100% - 470px)}}
-@media(prefers-reduced-motion:reduce){#shout.go{animation-timing-function:steps(1)}}
+@media(prefers-reduced-motion:reduce){#shout.go{animation-timing-function:steps(1)}body:not(.ready) #name img{animation:none}}
 </style>
 </head>
 <body data-mode="menu">
 <canvas id="view" aria-label="A concrete skatepark by the sea at sunset"></canvas>
 
 <main>
-  <h1>Handplant</h1>
+  <div id="name"><img src="assets/logo.png" width="512" height="512" alt=""><h1>Handplant</h1></div>
   <p>No legs, no problem. Stand on the board with your hands, shove off the ground, and land 80 tricks before the sun goes down.</p>
   <div id="games" role="radiogroup" aria-label="Game"></div>
   <p id="what"></p>
@@ -139,9 +148,11 @@ body:not([data-game=free]) :is(#score,#found,#duckn){display:none}
   </div>
 </div>
 
+<div id="intro" role="img" aria-label="A skateboard flips over and becomes a duck" hidden><canvas width="512" height="512"></canvas></div>
+
 <div id="book" role="dialog" aria-label="Trick list" hidden><div><header><h2>Tricks</h2><span id="bookn"></span><button id="bookx">Close</button></header><div id="list"></div></div></div>
 <noscript>Handplant needs JavaScript.</noscript>
 <script>for (const k of ['error', 'unhandledrejection']) addEventListener(k, () => { if (!document.body.classList.contains('ready')) document.getElementById('note').textContent = 'The park didn\u2019t load. Check your connection and reload. If it still won\u2019t start, try Chrome or update your browser.'; }, true);</script>
-<script type="module" src="game/main.js?v=20"></script>
+<script type="module" src="game/main.js?v=21"></script>
 </body>
 </html>

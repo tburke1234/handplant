@@ -76,6 +76,9 @@ Plain files, no build step: serve the folder with any web server (`npm start`).
 - `game/course.js` is the obby and `game/hill.js` the mountain, as solid shapes.
   `game/places.js` and `game/snow.js` draw them. The mountain's sun and shade come
   from `tools/art/bake-snow.mjs`, then `pack-snow.py`.
+- `game/logo.js` is the logo, a skateboard that flips over into a duck, traced
+  from a drawn video. `game/intro.js` plays it on the way in, and
+  `game/music.js` is the tune. Add `#quick` to the address to go straight in.
 - `game/duck.js` is the ducks, sculpted by `tools/art/things.py`.
 - `game/scene.js` and `game/avatar.js` draw the park and the rider. The park's
   light is ray-traced ahead of time by `tools/art` and stored in `assets`.

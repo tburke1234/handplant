@@ -1,4 +1,5 @@
 // Every sound is synthesised, so there is nothing to download.
+import { Music } from './music.js?v=21';
 export class Sound {
   constructor(ctx, dest = ctx.destination) {
     this.c = ctx; this.out = ctx.createGain(); this.out.gain.value = 0.9; const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; this.sea = ctx.createBiquadFilter(); this.sea.type = 'lowpass'; this.sea.frequency.value = 20000; this.out.connect(this.sea).connect(comp).connect(dest);
@@ -8,11 +9,18 @@ export class Sound {
     // the sea has a voice of its own: a deep part, a hissing part, the side it comes from, and an echo for inside the barrel
     this.side = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(); this.side.connect(this.out); this.deep = loop('lowpass', 200, 0.7); this.fizz = loop('bandpass', 900, 0.5); for (const l of [this.deep, this.fizz]) { l.g.disconnect(); l.g.connect(this.side); }
     this.hall = ctx.createGain(); this.hall.gain.value = 0; const wait = ctx.createDelay(0.5), back = ctx.createGain(), dull = ctx.createBiquadFilter(); wait.delayTime.value = 0.083; back.gain.value = 0.52; dull.type = 'lowpass'; dull.frequency.value = 1300; this.out.connect(this.hall).connect(wait).connect(dull).connect(this.sea); dull.connect(back).connect(wait);
-    this.music = ctx.createGain(); this.music.gain.value = 0.3; this.music.connect(this.out); this.beat = 0; this.next = null; this.note = 0;
+    this.music = ctx.createGain(); this.music.gain.value = 0.3; this.music.connect(this.out); this.note = 0; this.tune = new Music(this);
   }
   env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   hiss(t, type, f, q, vol, d, to, a = 0.002) { const b = this.c.createBufferSource(), fl = this.c.createBiquadFilter(), g = this.c.createGain(); b.buffer = this.noise; b.loop = true; fl.type = type; fl.frequency.setValueAtTime(f, t); if (to) fl.frequency.exponentialRampToValueAtTime(to, t + d); fl.Q.value = q; this.env(g, t, a, vol, d); b.connect(fl).connect(g).connect(this.out); b.start(t, (t * 0.37) % 1.5); b.stop(t + a + d + 0.05); }
   tone(t, type, f, to, vol, d, a = 0.003, out = this.out) { const o = this.c.createOscillator(), g = this.c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to !== f) o.frequency.exponentialRampToValueAtTime(to, t + d); this.env(g, t, a, vol, d); o.connect(g).connect(out); o.start(t); o.stop(t + d + a + 0.05); }
+  // a duck. A low buzzing throat behind a mouth that opens wide and snaps shut: "kw", "aaa", "k"
+  quack(t, v = 1, f = 1) {
+    const c = this.c, D = 0.21, o = c.createOscillator(), o2 = c.createOscillator(), mix = c.createGain(), out = c.createGain(), end = t + D + 0.05; o.type = o2.type = 'sawtooth'; mix.gain.value = 0.5;
+    for (const [k, d] of [[o, 1], [o2, 1.018]]) { const F = k.frequency; F.setValueAtTime(168 * f * d, t); F.linearRampToValueAtTime(186 * f * d, t + 0.04); for (let i = 1; i <= 8; i++) F.linearRampToValueAtTime((186 - 6.5 * i + (i % 2 ? 5 : -5)) * f * d, t + 0.04 + i * 0.021); k.connect(mix); k.start(t); k.stop(end); }      // the wobble in the pitch is what makes it hoarse
+    for (const [closed, open, shut, q, a] of [[330, 740, 560, 3.5, 1.5], [720, 1480, 1250, 5, 1.25], [1900, 2350, 2100, 6, 0.7], [3000, 3300, 3200, 6, 0.22]]) { const b = c.createBiquadFilter(), g = c.createGain(); b.type = 'bandpass'; b.Q.value = q; const F = b.frequency; F.setValueAtTime(closed, t); F.exponentialRampToValueAtTime(open, t + 0.05); F.setValueAtTime(open, t + D * 0.7); F.exponentialRampToValueAtTime(shut, t + D); g.gain.value = a; mix.connect(b).connect(g).connect(out); }
+    const e = out.gain; e.setValueAtTime(0.0001, t); e.linearRampToValueAtTime(0.7 * v, t + 0.018); e.linearRampToValueAtTime(1.35 * v, t + 0.055); e.linearRampToValueAtTime(1.2 * v, t + D * 0.72); e.linearRampToValueAtTime(0.0001, t + D); out.connect(this.out); this.hiss(t + D - 0.012, 'bandpass', 1500, 1.5, 0.05 * v, 0.03);
+  }
   // the crash of a wave, from a knee-high one (a short soft fizz) to a tsunami (it cracks, booms, and rumbles on and on)
   crash(t, p, big, pan) {
     const keep = this.out, k = Math.max(0, Math.min(1, (big - 0.4) / 3.6)), r = Math.sqrt(k), L = 0.7 + 1.25 * big ** 0.85, v = p * (0.3 + 0.7 * r); if (this.c.createStereoPanner) { const s = this.c.createStereoPanner(); s.pan.value = Math.max(-0.85, Math.min(0.85, pan || 0)); s.connect(keep); this.out = s; }
@@ -64,6 +72,8 @@ export class Sound {
       case 'hurt': this.tone(t, 'sawtooth', 300, 90, 0.26, 0.25); this.hiss(t, 'lowpass', 900, 0.8, 0.5, 0.14); break;
       case 'win': [0, 4, 7, 12, 16].forEach((s, i) => { const f = 523 * 2 ** (s / 12); this.tone(t + i * 0.09, 'triangle', f, f, 0.24, 0.45); }); break;
       case 'lose': [7, 3, 0].forEach((s, i) => { const f = 330 * 2 ** (s / 12); this.tone(t + i * 0.14, 'triangle', f, f, 0.22, 0.35); }); break;
+      case 'quack': break;      // waiting for a recording of a real one
+      case 'logo': this.tune.logo(e.n, t); break;
       case 'duck': this.squeak(t, 1); this.squeak(t + 0.14, 1.25); break;
       case 'squeak': this.squeak(t, 1.1, 0.12); break;
       case 'trick': { const s = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22]; const f = 392 * 2 ** (s[Math.min(this.note++, 9)] / 12); this.tone(t, 'triangle', f, f, 0.17, 0.22); this.tone(t, 'sine', f * 2, f * 2, 0.07, 0.3); break; }
@@ -81,19 +91,6 @@ export class Sound {
     set(this.wind.fl.frequency, 380 + v * 42); set(this.wind.g.gain, Math.min(v / 10, 1.3) ** 2 * (snow || sea ? 0.2 : 0.12)); set(this.grindA.g.gain, g * 0.5); set(this.grindB.g.gain, g * 0.22); set(this.grindA.fl.frequency, 1700 + v * 180);
     const sc = s.slide ? 1.6 * Math.min(v / 5, 1) : s.hands.some(h => h.touch && !h.push) && v > 0.8 && !s.grind ? Math.min(v / 5, 1) : 0; set(this.scrape.g.gain, sc * 0.2);
   }
-  // a small lazy poolside groove, scheduled a little ahead
-  groove(until) {
-    const c = this.c, spb = 60 / 98; if (this.next == null) this.next = c.currentTime + 0.1;
-    const chords = [[45, 60, 64, 67], [50, 60, 66, 69], [43, 59, 62, 66], [48, 59, 64, 67]], hz = m => 440 * 2 ** ((m - 69) / 12);
-    while (this.next < until) {
-      const b = this.beat, t = this.next, step = b % 8, ch = chords[Math.floor(b / 8) % 4], m = this.music, sw = step % 2 ? spb * 0.08 : 0;
-      if (step === 0 || step === 5) this.tone(t + sw, 'sine', 120, 45, 0.7, 0.16, 0.002, m);
-      if (step === 2 || step === 6) { const q = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); q.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = 1900; this.env(g, t, 0.001, 0.4, 0.09); q.connect(f).connect(g).connect(m); q.start(t, 0.3); q.stop(t + 0.15); }
-      { const q = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); q.buffer = this.noise; f.type = 'highpass'; f.frequency.value = 7000; this.env(g, t + sw, 0.004, step % 2 ? 0.07 : 0.12, 0.05); q.connect(f).connect(g).connect(m); q.start(t + sw, 0.7); q.stop(t + 0.12); }
-      if ([0, 3, 5, 6].includes(step)) this.tone(t + sw, 'triangle', hz(ch[0] + (step === 6 ? 7 : 0)), hz(ch[0] + (step === 6 ? 7 : 0)), 0.5, 0.24, 0.006, m);
-      if ([1, 4, 7].includes(step)) for (const k of ch.slice(1)) this.tone(t + sw, 'triangle', hz(k), hz(k), 0.13, 0.3, 0.004, m);
-      const mel = [76, 0, 74, 71, 0, 69, 0, 0, 0, 0, 74, 0, 76, 78, 0, 0, 74, 0, 71, 69, 0, 66, 0, 0, 0, 0, 67, 0, 71, 0, 0, 0][b % 32]; if (mel && Math.floor(b / 32) % 2) this.tone(t + sw, 'sine', hz(mel), hz(mel), 0.22, 0.42, 0.01, m);
-      this.beat++; this.next += spb / 2;
-    }
-  }
+  // the tune that runs through everything, written a little ahead
+  groove(until) { this.tune.play(until); }
 }
